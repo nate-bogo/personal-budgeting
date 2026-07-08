@@ -3,61 +3,7 @@ import db from '../db.mjs';
 
 const router = Router();
 
-router.post('/review/:id', (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const { categoryId, makeRule = false, ruleScope = 'merchant' } = req.body;
-
-  if (!Number.isInteger(categoryId)) {
-    return res.status(400).json({ error: 'categoryId required' });
-  }
-
-  const doReview = db.transaction(() => {
-    const txn = db.prepare('SELECT * FROM transactions WHERE id=?').get(id);
-    if (!txn) throw Object.assign(new Error('Not found'), { status: 404 });
-
-    const cat = db.prepare('SELECT id FROM categories WHERE id=?').get(categoryId);
-    if (!cat) throw Object.assign(new Error('Unknown categoryId'), { status: 400 });
-
-    const before = { categoryId: txn.categoryId, reviewStatus: txn.reviewStatus };
-
-    db.prepare(`
-      UPDATE transactions SET categoryId=?, reviewStatus='approved',
-        updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-      WHERE id=?
-    `).run(categoryId, id);
-
-    let ruleId = null;
-    if (makeRule) {
-      const method     = ruleScope === 'description' ? 'description' : 'merchant-exact';
-      const matchValue = ruleScope === 'description'
-        ? (txn.rawDescription ?? txn.normalizedMerchant)
-        : txn.normalizedMerchant;
-
-      const ins = db.prepare(`
-        INSERT INTO categorization_rules (priority, method, matchValue, targetCategoryId, source)
-        VALUES (0, ?, ?, ?, 'user')
-      `).run(method, matchValue, categoryId);
-      ruleId = ins.lastInsertRowid;
-    }
-
-    const after = { categoryId, reviewStatus: 'approved', ruleId };
-    db.prepare(`
-      INSERT INTO audit_log (entityType, entityId, action, beforeJSON, afterJSON)
-      VALUES ('transaction', ?, 'review', ?, ?)
-    `).run(id, JSON.stringify(before), JSON.stringify(after));
-
-    return { ruleId };
-  });
-
-  try {
-    const result = doReview();
-    res.json({ ok: true, ...result });
-  } catch (err) {
-    res.status(err.status ?? 500).json({ error: err.message });
-  }
-});
-
-// Bulk approve: approve multiple transactions with the same category in one shot.
+// Bulk must be registered before /:id so Express doesn't match 'bulk' as an id param.
 router.post('/review/bulk', (req, res) => {
   const { ids, categoryId, makeRule = false, ruleScope = 'merchant' } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) {
@@ -112,6 +58,61 @@ router.post('/review/bulk', (req, res) => {
     res.status(err.status ?? 500).json({ error: err.message });
   }
 });
+
+router.post('/review/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const { categoryId, makeRule = false, ruleScope = 'merchant' } = req.body;
+
+  if (!Number.isInteger(categoryId)) {
+    return res.status(400).json({ error: 'categoryId required' });
+  }
+
+  const doReview = db.transaction(() => {
+    const txn = db.prepare('SELECT * FROM transactions WHERE id=?').get(id);
+    if (!txn) throw Object.assign(new Error('Not found'), { status: 404 });
+
+    const cat = db.prepare('SELECT id FROM categories WHERE id=?').get(categoryId);
+    if (!cat) throw Object.assign(new Error('Unknown categoryId'), { status: 400 });
+
+    const before = { categoryId: txn.categoryId, reviewStatus: txn.reviewStatus };
+
+    db.prepare(`
+      UPDATE transactions SET categoryId=?, reviewStatus='approved',
+        updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+      WHERE id=?
+    `).run(categoryId, id);
+
+    let ruleId = null;
+    if (makeRule) {
+      const method     = ruleScope === 'description' ? 'description' : 'merchant-exact';
+      const matchValue = ruleScope === 'description'
+        ? (txn.rawDescription ?? txn.normalizedMerchant)
+        : txn.normalizedMerchant;
+
+      const ins = db.prepare(`
+        INSERT INTO categorization_rules (priority, method, matchValue, targetCategoryId, source)
+        VALUES (0, ?, ?, ?, 'user')
+      `).run(method, matchValue, categoryId);
+      ruleId = ins.lastInsertRowid;
+    }
+
+    const after = { categoryId, reviewStatus: 'approved', ruleId };
+    db.prepare(`
+      INSERT INTO audit_log (entityType, entityId, action, beforeJSON, afterJSON)
+      VALUES ('transaction', ?, 'review', ?, ?)
+    `).run(id, JSON.stringify(before), JSON.stringify(after));
+
+    return { ruleId };
+  });
+
+  try {
+    const result = doReview();
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(err.status ?? 500).json({ error: err.message });
+  }
+});
+
 
 // Undo simply resets reviewStatus to needsReview — no audit log dependency.
 router.post('/review/:id/undo', (req, res) => {

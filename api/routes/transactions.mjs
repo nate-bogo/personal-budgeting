@@ -91,4 +91,41 @@ router.put('/accounts/:id', (req, res) => {
   res.json(acct);
 });
 
+// DELETE /api/accounts/:id — removes account and all its transactions (for cleaning up test data)
+router.delete('/accounts/:id', (req, res) => {
+  const { id } = req.params;
+  const acct = db.prepare('SELECT id, name FROM accounts WHERE id=?').get(id);
+  if (!acct) return res.status(404).json({ error: 'not found' });
+  const del = db.transaction(() => {
+    const txnCount = db.prepare('DELETE FROM transactions WHERE accountId=?').run(id).changes;
+    db.prepare('DELETE FROM accounts WHERE id=?').run(id);
+    return txnCount;
+  });
+  const txnCount = del();
+  res.json({ ok: true, deletedTransactions: txnCount });
+});
+
+// GET /api/merchants/top?n=50 — top merchants by transaction count (for category assignment)
+router.get('/merchants/top', (req, res) => {
+  const n = Math.min(parseInt(req.query.n ?? '50', 10), 200);
+  const uncategorizedOnly = req.query.uncategorized === '1';
+  const rows = db.prepare(`
+    SELECT
+      COALESCE(normalizedMerchant, merchant) AS merchant,
+      COUNT(*) AS txnCount,
+      SUM(amountCents) AS totalCents,
+      MAX(categoryId) AS categoryId,
+      MAX(c.name) AS categoryName
+    FROM transactions t
+    LEFT JOIN categories c ON c.id = t.categoryId
+    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+      ${uncategorizedOnly ? 'AND t.categoryId IS NULL' : ''}
+      AND COALESCE(t.normalizedMerchant, t.merchant) IS NOT NULL
+    GROUP BY COALESCE(t.normalizedMerchant, t.merchant)
+    ORDER BY txnCount DESC
+    LIMIT ?
+  `).all(n);
+  res.json(rows);
+});
+
 export default router;

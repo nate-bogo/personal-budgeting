@@ -5,6 +5,7 @@
 
 import { Router } from 'express';
 import db from '../db.mjs';
+import { applyRules } from '../../core/rules.mjs';
 
 const router = Router();
 
@@ -166,6 +167,34 @@ Return format: {"merchant name": "Category Name", ...}`;
       ? `Done with ${errors.length} error(s)`
       : `Suggested categories for ${totalSuggested} transactions across ${rows.length} merchants`,
   });
+});
+
+// POST /api/recategorize — re-runs all active rules against uncategorized transactions.
+// Safe to call repeatedly; only touches transactions where categoryId IS NULL.
+router.post('/recategorize', (req, res) => {
+  const rules = db.prepare(`
+    SELECT id, priority, method, matchValue, targetCategoryId, enabled
+    FROM categorization_rules WHERE enabled=1 ORDER BY priority ASC, id ASC
+  `).all();
+
+  const uncategorized = db.prepare(`
+    SELECT id, normalizedMerchant, rawDescription, accountId, amountCents
+    FROM transactions WHERE categoryId IS NULL AND isTransfer=0 AND isCreditCardPayment=0
+  `).all();
+
+  const update = db.prepare(`
+    UPDATE transactions SET categoryId=?, updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?
+  `);
+
+  let matched = 0;
+  db.transaction(() => {
+    for (const txn of uncategorized) {
+      const result = applyRules(rules, txn);
+      if (result) { update.run(result.categoryId, txn.id); matched++; }
+    }
+  })();
+
+  res.json({ ok: true, matched, total: uncategorized.length });
 });
 
 // Extract the first JSON object from a string (handles LLM preamble/postamble).

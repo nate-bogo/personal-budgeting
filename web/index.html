@@ -250,8 +250,9 @@ button.undo-btn:hover{background:#dee2e6}
       <div class="stat-value pos" id="fc-income">—</div>
     </div>
     <div class="stat">
-      <div class="stat-label">Monthly Committed</div>
+      <div class="stat-label">Recurring Expenses/mo</div>
       <div class="stat-value neg" id="fc-committed">—</div>
+      <div class="stat-sub" style="color:#888;font-size:.7rem">auto-detected from history</div>
     </div>
     <div class="stat surplus" id="fc-disc-card">
       <div class="stat-label">Projected Discretionary</div>
@@ -408,6 +409,15 @@ button.undo-btn:hover{background:#dee2e6}
     </div>
   </div>
 
+  <!-- Re-apply rules panel -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Rule-Based Categorization</span>
+      <button class="btn-sm" id="btn-recat">Apply Rules to Uncategorized</button>
+    </div>
+    <div id="recat-result" style="padding:.5rem 1rem;font-size:.82rem;color:#555;display:none"></div>
+  </div>
+
   <!-- Manage Categories panel -->
   <div class="panel">
     <div class="panel-hdr">
@@ -425,7 +435,7 @@ button.undo-btn:hover{background:#dee2e6}
         <button class="btn-sec"     id="cat-cancel-btn">Cancel</button>
       </div>
     </div>
-    <div id="cats-list"><div class="empty">Loading…</div></div>
+    <div id="cats-list" style="max-height:420px;overflow-y:auto"><div class="empty">Loading…</div></div>
   </div>
 
 </div>
@@ -490,10 +500,14 @@ function renderDashboard(data) {
   document.getElementById('acct-row').innerHTML = data.accountBalances.map(a => `
     <div class="acct-card" data-acct-id="${a.id}" data-acct-name="${esc(a.name)}">
       <div class="acct-name acct-rename-trigger" style="display:flex;align-items:center;gap:.25rem;cursor:pointer" title="Click to rename">
-        <span class="acct-label">${esc(a.name)}${a.lastFour ? ' ···' + a.lastFour : ''}</span>
+        <span class="acct-label">${esc(a.name)}</span>
         <span style="font-size:.65rem;color:#ccc">✎</span>
       </div>
-      <div class="acct-bal ${a.lastKnownBalanceCents < 0 ? 'neg' : 'pos'}">${fmtAmt(a.lastKnownBalanceCents)}</div>
+      ${a.lastFour ? `<div style="font-size:.68rem;color:#aaa;margin-bottom:.15rem">${a.lastFour}</div>` : ''}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:.25rem">
+        <div class="acct-bal ${a.lastKnownBalanceCents < 0 ? 'neg' : 'pos'}">${fmtAmt(a.lastKnownBalanceCents)}</div>
+        <button class="btn-ghost acct-delete-btn" data-acct-id="${a.id}" data-acct-name="${esc(a.name)}" title="Remove account" style="font-size:.65rem;color:#ccc;padding:.1rem .25rem">🗑</button>
+      </div>
     </div>`).join('');
 
   const nr    = data.counts.needsReview;
@@ -739,7 +753,11 @@ function renderGoals(data) {
           <span class="wf-name">${esc(a.name)}</span>
           ${funded ? '<span class="wf-funded">✓ FUNDED</span>' : ''}
           ${a.aprBasisPoints !== null ? `<span class="${a.aprBasisPoints > 600 ? 'apr-high' : 'apr-low'}">${(a.aprBasisPoints/100).toFixed(1)}% APR</span>` : ''}
-          <button class="btn-danger" style="margin-left:auto;font-size:.72rem" data-delete-goal="${a.id}" title="Remove goal">✕</button>
+          <span style="margin-left:auto;display:flex;gap:.3rem">
+            <button class="btn-ghost" style="font-size:.72rem;padding:.1rem .3rem" title="Edit goal"
+              data-edit-goal="${esc(JSON.stringify({id:a.id,name:a.name,targetCents:a.targetCents??null,currentCents:a.currentCents??0,monthlyTargetCents:a.monthlyTargetCents??null}))}">✎</button>
+            <button class="btn-danger" style="font-size:.72rem" data-delete-goal="${a.id}" title="Remove goal">✕</button>
+          </span>
         </div>
         ${progHtml}
         ${metaHtml}
@@ -763,7 +781,11 @@ function renderGoals(data) {
           <span class="${hi ? 'apr-high' : 'apr-low'}">${(d.aprBasisPoints/100).toFixed(1)}%${hi ? ' ⚡' : ''}</span>
           <span>${fmtDollarsAbs(d.minPaymentCents)}/mo</span>
           <span style="font-size:.75rem;color:${hi ? '#c53030' : '#888'}">${hi ? 'Waterfall L3' : 'Min pmt only'}</span>
-          <button class="btn-danger" style="font-size:.72rem" data-delete-debt="${d.id}" title="Remove debt">✕</button>
+          <span style="display:flex;gap:.25rem">
+            <button class="btn-ghost" style="font-size:.72rem;padding:.1rem .3rem" title="Edit debt"
+              data-edit-debt="${esc(JSON.stringify({id:d.id,name:d.name,balanceCents:d.balanceCents,aprBasisPoints:d.aprBasisPoints,minPaymentCents:d.minPaymentCents}))}">✎</button>
+            <button class="btn-danger" style="font-size:.72rem" data-delete-debt="${d.id}" title="Remove debt">✕</button>
+          </span>
         </div>`;
       }).join('')}`;
   }
@@ -838,8 +860,9 @@ function renderReview() {
         ).length
       : 0;
 
+    const rawDesc = esc(t.rawDescription ?? t.normalizedMerchant ?? '');
     const actions = isRev
-      ? `<div class="action-group" data-id="${t.id}" data-merchant="${esc(merchantKey)}">
+      ? `<div class="action-group" data-id="${t.id}" data-merchant="${esc(merchantKey)}" data-raw-desc="${rawDesc}">
            <select class="cat-select">${catOptions(t.categoryId ?? t.suggestedCategoryId)}</select>
            ${t.suggestedCategoryId && !t.categoryId ? '<span style="font-size:.7rem;color:#888;white-space:nowrap">AI ✦</span>' : ''}
            <label class="make-rule-label"><input type="checkbox" class="make-rule"> Rule?</label>
@@ -847,6 +870,7 @@ function renderReview() {
              <option value="merchant">By merchant</option>
              <option value="description">By description</option>
            </select>
+           <input class="rule-desc-preview form-input" readonly style="display:none;font-size:.75rem;color:#555;max-width:180px" title="Description that will be matched" />
            ${similarCount > 0
              ? `<label class="make-rule-label bundle-label">
                   <input type="checkbox" class="bundle-similar" checked>
@@ -913,9 +937,21 @@ function renderCategories() {
 
 /* ─── Review event delegation ─── */
 document.getElementById('txn-body').addEventListener('change', e => {
+  const group = e.target.closest('.action-group');
+  if (!group) return;
   if (e.target.classList.contains('make-rule')) {
-    e.target.closest('.action-group').querySelector('.rule-scope').style.display =
-      e.target.checked ? '' : 'none';
+    const show = e.target.checked;
+    group.querySelector('.rule-scope').style.display = show ? '' : 'none';
+    if (!show) group.querySelector('.rule-desc-preview').style.display = 'none';
+  }
+  if (e.target.classList.contains('rule-scope')) {
+    const preview = group.querySelector('.rule-desc-preview');
+    if (e.target.value === 'description') {
+      preview.value = group.dataset.rawDesc || '';
+      preview.style.display = '';
+    } else {
+      preview.style.display = 'none';
+    }
   }
 });
 
@@ -971,12 +1007,28 @@ document.getElementById('txn-body').addEventListener('click', async e => {
       });
       renderReview();
       refreshBadge();
-      if (approvedIds.length > 1) {
-        showToast(`Approved ${approvedIds.length} transactions as "${catName}"`);
-      }
+      const msg = approvedIds.length > 1
+        ? `Approved ${approvedIds.length} as "${catName}"`
+        : `Approved as "${catName}"`;
+      showToast(msg, {
+        duration: 6000,
+        actionLabel: 'Undo',
+        onAction: async () => {
+          for (const aid of approvedIds) {
+            await fetch(`/api/review/${aid}/undo`, { method: 'POST' });
+            const idx = transactions.findIndex(t => t.id === aid);
+            if (idx !== -1) transactions[idx].reviewStatus = 'needsReview';
+          }
+          reviewFilter = 'needsReview';
+          document.querySelectorAll('.filter-btn').forEach(b =>
+            b.classList.toggle('active', b.dataset.filter === 'needsReview'));
+          renderReview(); refreshBadge();
+          showToast('Moved back to review queue');
+        },
+      });
     } else {
       const err = await res.json().catch(() => ({}));
-      alert('Error: ' + (err.error ?? res.statusText));
+      showToast('Error: ' + (err.error ?? res.statusText));
     }
   }
 
@@ -996,6 +1048,25 @@ document.getElementById('txn-body').addEventListener('click', async e => {
     } else {
       showToast('Could not undo — try refreshing');
     }
+  }
+});
+
+/* ─── Re-apply rules ─── */
+document.getElementById('btn-recat').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-recat');
+  const resultEl = document.getElementById('recat-result');
+  btn.disabled = true; btn.textContent = 'Running…';
+  resultEl.style.display = 'none';
+  const res = await fetch('/api/recategorize', { method: 'POST' }).catch(() => null);
+  btn.disabled = false; btn.textContent = 'Apply Rules to Uncategorized';
+  if (res?.ok) {
+    const d = await res.json();
+    resultEl.textContent = `Categorized ${d.matched} of ${d.total} uncategorized transactions using rules.`;
+    resultEl.style.display = '';
+    if (d.matched > 0) { loadCategories(); init(); }
+  } else {
+    resultEl.textContent = 'Error running rules — check server logs.';
+    resultEl.style.display = '';
   }
 });
 
@@ -1306,20 +1377,75 @@ document.getElementById('debt-save').addEventListener('click', async () => {
   }
 });
 
-/* ─── Goal / Debt delete ─── */
+/* ─── Goal / Debt actions ─── */
 document.getElementById('waterfall-list').addEventListener('click', async e => {
-  const id = e.target.dataset.deleteGoal;
-  if (!id) return;
-  if (!confirm('Remove this goal?')) return;
-  const res = await fetch(`/api/goals/${id}`, { method: 'DELETE' });
-  if (res.ok) { showToast('Goal removed'); loadGoals(); }
+  const delId = e.target.dataset.deleteGoal;
+  if (delId) {
+    if (!confirm('Remove this goal?')) return;
+    const res = await fetch(`/api/goals/${delId}`, { method: 'DELETE' });
+    if (res.ok) { showToast('Goal removed'); loadGoals(); }
+    return;
+  }
+  const editBtn = e.target.closest('[data-edit-goal]');
+  if (editBtn) {
+    const a   = JSON.parse(editBtn.dataset.editGoal);
+    const div = editBtn.closest('.wf-level');
+    div.innerHTML = `<div style="padding:.5rem 1rem">
+      <div class="inline-form" style="flex-wrap:wrap;gap:.4rem">
+        <input class="form-input" id="ge-name"    value="${esc(a.name)}" placeholder="Name" style="min-width:140px;flex:1" />
+        <input class="form-input" id="ge-target"  type="number" min="0" value="${a.targetCents !== null ? Math.round(a.targetCents/100) : ''}" placeholder="Target $" style="width:100px" />
+        <input class="form-input" id="ge-current" type="number" min="0" value="${Math.round((a.currentCents??0)/100)}" placeholder="Saved so far $" style="width:110px" />
+        <input class="form-input" id="ge-monthly" type="number" min="0" value="${a.monthlyTargetCents !== null ? Math.round(a.monthlyTargetCents/100) : ''}" placeholder="Monthly $ (opt)" style="width:120px" />
+        <button class="btn-primary" id="ge-save" data-id="${a.id}">Save</button>
+        <button class="btn-sec"     id="ge-cancel">Cancel</button>
+      </div></div>`;
+    div.querySelector('#ge-name').focus();
+    div.querySelector('#ge-save').addEventListener('click', async () => {
+      const body = {
+        name:               div.querySelector('#ge-name').value.trim(),
+        targetCents:        div.querySelector('#ge-target').value  ? Math.round(parseFloat(div.querySelector('#ge-target').value)*100)  : null,
+        currentCents:       Math.round(parseFloat(div.querySelector('#ge-current').value||0)*100),
+        monthlyTargetCents: div.querySelector('#ge-monthly').value ? Math.round(parseFloat(div.querySelector('#ge-monthly').value)*100) : null,
+      };
+      const r = await fetch(`/api/goals/${a.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      if (r.ok) { showToast('Goal updated'); loadGoals(); } else { showToast('Save failed'); }
+    });
+    div.querySelector('#ge-cancel').addEventListener('click', () => loadGoals());
+  }
 });
+
 document.getElementById('debts-list').addEventListener('click', async e => {
-  const id = e.target.dataset.deleteDebt;
-  if (!id) return;
-  if (!confirm('Remove this debt?')) return;
-  const res = await fetch(`/api/debts/${id}`, { method: 'DELETE' });
-  if (res.ok) { showToast('Debt removed'); loadGoals(); }
+  const delId = e.target.dataset.deleteDebt;
+  if (delId) {
+    if (!confirm('Remove this debt?')) return;
+    const res = await fetch(`/api/debts/${delId}`, { method: 'DELETE' });
+    if (res.ok) { showToast('Debt removed'); loadGoals(); }
+    return;
+  }
+  const editBtn = e.target.closest('[data-edit-debt]');
+  if (editBtn) {
+    const d   = JSON.parse(editBtn.dataset.editDebt);
+    const row = editBtn.closest('.debt-row');
+    row.innerHTML = `<div class="inline-form" style="flex-wrap:wrap;gap:.4rem;padding:.25rem 0">
+      <input class="form-input" id="de-name"    value="${esc(d.name)}" placeholder="Name" style="min-width:120px;flex:1" />
+      <input class="form-input" id="de-balance" type="number" min="0" value="${Math.round(d.balanceCents/100)}" placeholder="Balance $" style="width:90px" />
+      <input class="form-input" id="de-apr"     type="number" min="0" step="0.01" value="${(d.aprBasisPoints/100).toFixed(2)}" placeholder="APR %" style="width:70px" />
+      <input class="form-input" id="de-minpay"  type="number" min="0" value="${Math.round(d.minPaymentCents/100)}" placeholder="Min pmt $" style="width:80px" />
+      <button class="btn-primary" id="de-save" data-id="${d.id}">Save</button>
+      <button class="btn-sec"     id="de-cancel">Cancel</button>
+    </div>`;
+    row.querySelector('#de-save').addEventListener('click', async () => {
+      const body = {
+        name:            row.querySelector('#de-name').value.trim(),
+        balanceCents:    Math.round(parseFloat(row.querySelector('#de-balance').value||0)*100),
+        aprBasisPoints:  Math.round(parseFloat(row.querySelector('#de-apr').value||0)*100),
+        minPaymentCents: Math.round(parseFloat(row.querySelector('#de-minpay').value||0)*100),
+      };
+      const r = await fetch(`/api/debts/${d.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      if (r.ok) { showToast('Debt updated'); loadGoals(); } else { showToast('Save failed'); }
+    });
+    row.querySelector('#de-cancel').addEventListener('click', () => loadGoals());
+  }
 });
 
 /* ─── What-if ─── */
@@ -1452,10 +1578,19 @@ function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function showToast(msg, duration = 2500) {
+function showToast(msg, optsOrDuration = 2500) {
+  const opts = typeof optsOrDuration === 'number' ? { duration: optsOrDuration } : optsOrDuration;
+  const { duration = 2500, actionLabel, onAction } = opts;
   const el = document.createElement('div');
-  el.className   = 'toast';
+  el.className = 'toast';
   el.textContent = msg;
+  if (actionLabel && onAction) {
+    const btn = document.createElement('button');
+    btn.textContent = actionLabel;
+    btn.style.cssText = 'margin-left:.6rem;padding:.15rem .5rem;border:1px solid rgba(255,255,255,.5);border-radius:3px;background:transparent;color:#fff;font-size:.78rem;cursor:pointer;font-weight:600';
+    btn.addEventListener('click', () => { el.remove(); onAction(); });
+    el.appendChild(btn);
+  }
   document.body.appendChild(el);
   setTimeout(() => el.remove(), duration);
 }
@@ -1500,6 +1635,20 @@ document.getElementById('acct-row').addEventListener('click', async e => {
   // Cancel rename
   if (e.target.classList.contains('acct-rename-cancel')) {
     loadDashboard();
+    return;
+  }
+
+  // Delete account
+  if (e.target.classList.contains('acct-delete-btn')) {
+    const id   = e.target.dataset.acctId;
+    const name = e.target.dataset.acctName;
+    if (!confirm(`Remove "${name}" and all its transactions? This cannot be undone.`)) return;
+    const res = await fetch(`/api/accounts/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      const data = await res.json();
+      showToast(`Removed "${name}" (${data.deletedTransactions} transactions deleted)`);
+      loadDashboard();
+    }
   }
 });
 
