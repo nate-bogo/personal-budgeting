@@ -87,6 +87,14 @@ function projectPaychecks(config, todayStr, horizonDays) {
   return paychecks;
 }
 
+// Use when official pay dates are available (e.g. from the NYC OPA schedule).
+function projectPaychecksByDates(officialDates, amountCents, todayStr, horizonDays) {
+  const endDate = addDays(todayStr, horizonDays);
+  return officialDates
+    .filter(d => d > todayStr && d <= endDate)
+    .map(d => ({ date: d, amountCents, type: 'income', merchant: 'PAYCHECK' }));
+}
+
 function buildTimeline(recurringExpenses, projectedPaychecks, obligations, todayStr, horizonDays) {
   const endDate = addDays(todayStr, horizonDays);
   const events  = {};
@@ -169,6 +177,7 @@ function findCrunchWindows(timeline, startingBalanceCents, bufferCents) {
 export function buildForecast({
   transactions,
   paycheckConfig,
+  officialPayDates,    // optional: array of YYYY-MM-DD strings from the NYC OPA schedule
   obligations,
   currentBalanceCents,
   horizonDays = 90,
@@ -178,7 +187,10 @@ export function buildForecast({
   const allRecurring    = detectRecurring(transactions ?? []);
   const recurringExpenses = allRecurring.filter(r => r.amountCents < 0);
 
-  const projectedPaychecks = projectPaychecks(paycheckConfig, todayDate, horizonDays);
+  const amountCents = paycheckConfig?.amountCents ?? 0;
+  const projectedPaychecks = (officialPayDates && officialPayDates.length > 0)
+    ? projectPaychecksByDates(officialPayDates, amountCents, todayDate, horizonDays)
+    : projectPaychecks(paycheckConfig, todayDate, horizonDays);
 
   const timeline = buildTimeline(recurringExpenses, projectedPaychecks, obligations ?? [], todayDate, horizonDays);
 

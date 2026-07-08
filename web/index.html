@@ -262,6 +262,13 @@ button.undo-btn:hover{background:#dee2e6}
 
   <div id="fc-alerts"></div>
 
+  <div class="panel" style="margin-bottom:.75rem">
+    <div class="panel-hdr">
+      <span>Upcoming Paychecks <span style="font-size:.7rem;color:#aaa;font-weight:400">· NYC OPA Schedule</span></span>
+    </div>
+    <div id="fc-paychecks" style="display:flex;gap:.5rem;flex-wrap:wrap;padding:.5rem 1rem .75rem"></div>
+  </div>
+
   <div class="panel">
     <div class="panel-hdr"><span>90-Day Timeline</span></div>
     <div id="fc-timeline"><div class="empty">Loading…</div></div>
@@ -592,14 +599,40 @@ document.getElementById('toggle-week').addEventListener('click', () => {
 
 /* ─── Forecast ─── */
 async function loadForecast() {
-  document.getElementById('fc-timeline').innerHTML   = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-recurring').innerHTML  = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-timeline').innerHTML    = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-recurring').innerHTML   = '<div class="empty">Loading…</div>';
   document.getElementById('fc-obligations').innerHTML = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-alerts').innerHTML     = '';
+  document.getElementById('fc-paychecks').innerHTML   = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-alerts').innerHTML      = '';
 
-  const data = await fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null);
+  const [data, payData] = await Promise.all([
+    fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null),
+    fetch('/api/pay-dates?n=12').then(r => r.json()).catch(() => ({ dates: [], today: '' })),
+  ]);
   if (!data) { document.getElementById('fc-timeline').innerHTML = '<div class="empty">Error loading forecast.</div>'; return; }
+  renderPaySchedule(payData.dates, payData.today);
   renderForecast(data);
+}
+
+function renderPaySchedule(dates, todayStr) {
+  const el = document.getElementById('fc-paychecks');
+  if (!dates || !dates.length) {
+    el.innerHTML = '<div class="empty" style="padding:.5rem 1rem">No upcoming pay dates — run migrations to seed schedule.</div>';
+    return;
+  }
+  el.innerHTML = dates.map(d => {
+    const dt = new Date(d + 'T00:00:00Z');
+    const daysUntil = Math.round((Date.parse(d) - Date.parse(todayStr)) / 86400000);
+    const dayName   = dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+    const label     = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const sub       = daysUntil <= 0 ? 'Today!' : daysUntil === 1 ? 'Tomorrow' : `in ${daysUntil}d`;
+    const highlight = daysUntil <= 7;
+    return `<div style="text-align:center;background:${highlight ? '#ecfdf5' : '#f9fafb'};border:1px solid ${highlight ? '#6ee7b7' : '#e5e7eb'};border-radius:8px;padding:.5rem .8rem;min-width:72px">
+      <div style="font-size:.62rem;color:#888;text-transform:uppercase;letter-spacing:.03em">${dayName}</div>
+      <div style="font-size:.92rem;font-weight:700;color:${highlight ? '#065f46' : '#111'};margin:.1rem 0">${label}</div>
+      <div style="font-size:.62rem;color:${highlight ? '#059669' : '#999'}">${sub}</div>
+    </div>`;
+  }).join('');
 }
 
 function renderForecast(data) {

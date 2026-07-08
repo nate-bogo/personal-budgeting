@@ -20,6 +20,7 @@ import goalsRouter        from './routes/goals.mjs';
 import obligationsRouter  from './routes/obligations.mjs';
 import snapshotRouter     from './routes/snapshot.mjs';
 import categorizeRouter   from './routes/categorize.mjs';
+import payDatesRouter     from './routes/paydates.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT      = parseInt(process.env.PORT ?? '3000', 10);
@@ -42,6 +43,7 @@ app.use('/api', goalsRouter);
 app.use('/api', obligationsRouter);
 app.use('/api', snapshotRouter);
 app.use('/api', categorizeRouter);
+app.use('/api', payDatesRouter);
 
 app.listen(PORT, HOST, () => {
   console.log(`API running at http://${HOST}:${PORT}`);

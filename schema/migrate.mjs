@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedCategories } from './seed-categories.mjs';
+import { seedPayDates }   from './seed-pay-dates.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, '../data');
@@ -38,5 +39,6 @@ for (const file of files) {
 }
 
 seedCategories(db);
+seedPayDates(db);
 db.close();
 console.log('Migrations complete.');

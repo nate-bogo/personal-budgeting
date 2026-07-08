@@ -35,6 +35,10 @@ router.get('/forecast', (req, res) => {
     FROM accounts WHERE accountType = 'asset'
   `).get();
 
+  const payDateRows = db.prepare(
+    `SELECT date FROM pay_dates WHERE date > ? ORDER BY date ASC`
+  ).all(today);
+
   const result = buildForecast({
     transactions,
     paycheckConfig: {
@@ -42,6 +46,7 @@ router.get('/forecast', (req, res) => {
       amountCents: parseInt(S['paycheck.amountCents'] ?? '0', 10),
       periodDays:  parseInt(S['paycheck.periodDays']  ?? '14', 10),
     },
+    officialPayDates: payDateRows.map(r => r.date),
     obligations,
     currentBalanceCents: balanceRow.total,
     horizonDays,
