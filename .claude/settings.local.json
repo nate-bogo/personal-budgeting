@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-Command *)",
+      "PowerShell(Select-String *)",
+      "PowerShell(Get-Process *)",
+      "PowerShell(Invoke-RestMethod http://127.0.0.1:3000/api/snapshot | ConvertTo-Json)",
+      "mcp__openbudget__search_transactions",
+      "mcp__openbudget__list_accounts",
+      "WebFetch(domain:api.openbudget.sh)",
+      "Bash(node schema/migrate.mjs)",
+      "Bash(git -C \"C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\" remote -v)",
+      "Bash(git -C \"C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\" status)",
+      "Bash(gh --version)",
+      "Bash(git --version)"
+    ]
+  }
+}

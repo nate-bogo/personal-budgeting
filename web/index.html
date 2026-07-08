@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finance Planner</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#f0f2f5;color:#222;font-size:14px}
+
+/* ── Header ── */
+header{background:#1a365d;color:#fff;padding:.6rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+header h1{font-size:1.05rem;font-weight:600;white-space:nowrap}
+.header-nav{display:flex;gap:.3rem;flex-wrap:wrap}
+.nav-btn{padding:.3rem .75rem;border:1px solid rgba(255,255,255,.3);background:transparent;color:rgba(255,255,255,.8);border-radius:20px;cursor:pointer;font-size:.8rem;transition:all .15s;display:flex;align-items:center;gap:.3rem}
+.nav-btn:hover{background:rgba(255,255,255,.15);color:#fff}
+.nav-btn.active{background:#fff;color:#1a365d;border-color:#fff;font-weight:600}
+.nav-badge{background:#e53e3e;color:#fff;border-radius:10px;font-size:.68rem;font-weight:700;padding:.1rem .35rem;min-width:18px;text-align:center}
+
+/* ── Main ── */
+main{max-width:1100px;margin:1.25rem auto;padding:0 1rem}
+
+/* ── Period nav ── */
+.period-nav{display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap}
+.period-nav button.arrow{width:1.9rem;height:1.9rem;border:1px solid #ccc;background:#fff;border-radius:50%;cursor:pointer;font-size:1rem;line-height:1}
+.period-nav button.arrow:hover{background:#f0f0f0}
+#period-label{font-size:1rem;font-weight:600;color:#333;min-width:160px;text-align:center}
+.view-toggle{display:flex;border:1px solid #d0d5dd;border-radius:20px;overflow:hidden;margin-left:auto}
+.vt-btn{padding:.3rem .8rem;border:none;background:transparent;cursor:pointer;font-size:.8rem;color:#555;transition:all .15s}
+.vt-btn.active{background:#1a365d;color:#fff}
+.vt-btn:hover:not(.active){background:#f0f0f0}
+
+/* ── Stat cards ── */
+.stat-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:.75rem;margin-bottom:.75rem}
+.stat{background:#fff;border-radius:8px;padding:1rem 1.25rem;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.stat.surplus{border-left:4px solid #276749}
+.stat.surplus.deficit{border-left-color:#c53030}
+.stat-label{font-size:.72rem;color:#888;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.35rem}
+.stat-value{font-size:1.7rem;font-weight:700;line-height:1}
+.stat-sub{font-size:.75rem;color:#e07000;margin-top:.4rem}
+
+/* ── Account bar ── */
+.acct-row{display:flex;gap:.75rem;margin-bottom:.75rem;flex-wrap:wrap}
+.acct-card{background:#fff;border-radius:8px;padding:.65rem 1rem;box-shadow:0 1px 3px rgba(0,0,0,.08);min-width:165px}
+.acct-name{font-size:.74rem;color:#666;margin-bottom:.2rem}
+.acct-bal{font-size:1rem;font-weight:600}
+
+/* ── Panels ── */
+.panel{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:.75rem}
+.panel-hdr{padding:.7rem 1rem;font-weight:600;font-size:.82rem;color:#444;border-bottom:1px solid #f0f0f0;background:#fafafa;display:flex;align-items:center;justify-content:space-between}
+
+/* ── Category breakdown ── */
+.cat-row{display:grid;grid-template-columns:115px 1fr 42px 105px;align-items:center;gap:.5rem;padding:.45rem 1rem;border-bottom:1px solid #f8f8f8}
+.cat-row:last-child{border-bottom:none}
+.cat-name{font-size:.8rem;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat-bar-wrap{background:#f0f0f0;border-radius:3px;height:7px;overflow:hidden}
+.cat-bar{height:100%;background:#4a7fb5;border-radius:3px;transition:width .3s}
+.cat-bar.income-bar{background:#276749}
+.cat-pct{font-size:.73rem;color:#aaa;text-align:right}
+.cat-amt{font-size:.8rem;font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
+.section-lbl{padding:.35rem 1rem;font-size:.7rem;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:.06em;background:#fafafa;border-bottom:1px solid #f0f0f0}
+
+/* ── Trend table ── */
+.trend-tbl{width:100%;border-collapse:collapse}
+.trend-tbl th{padding:.55rem 1rem;text-align:left;font-size:.77rem;color:#666;font-weight:600;border-bottom:1px solid #eee;background:#fafafa}
+.trend-tbl td{padding:.55rem 1rem;font-size:.82rem;border-bottom:1px solid #f5f5f5;font-variant-numeric:tabular-nums}
+.trend-tbl tr:last-child td{border-bottom:none}
+.trend-tbl tr.cur td{font-weight:700;background:#f5f8ff}
+
+/* ── Colour tokens ── */
+.pos{color:#276749} .neg{color:#c53030} .warn{color:#b7791f}
+
+/* ── Review view ── */
+.filter-bar{display:flex;gap:.5rem;margin-bottom:1rem;align-items:center;flex-wrap:wrap}
+.filter-btn{padding:.4rem .9rem;border:1px solid #c8cdd3;background:#fff;border-radius:20px;cursor:pointer;font-size:.82rem;color:#444;transition:all .15s}
+.filter-btn:hover{border-color:#1a365d;color:#1a365d}
+.filter-btn.active{background:#1a365d;color:#fff;border-color:#1a365d}
+.card{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{background:#f8f9fa;padding:.6rem 1rem;text-align:left;font-weight:600;font-size:.78rem;color:#555;border-bottom:2px solid #e9ecef;white-space:nowrap}
+td{padding:.6rem 1rem;border-bottom:1px solid #f0f0f0;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr.row-review td{background:#fffdf0}
+.amt{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amt.neg{color:#c53030} .amt.pos{color:#276749}
+.badge{display:inline-block;padding:.15rem .45rem;border-radius:10px;font-size:.72rem;font-weight:600}
+.badge.review{background:#fef3cd;color:#856404}
+.badge.approved{background:#d4edda;color:#155724}
+.badge.xfer{background:#d1ecf1;color:#0c5460;margin-left:.3rem}
+.badge.ccp{background:#e2d9f3;color:#4b0082;margin-left:.3rem}
+.badge.income-tag{background:#d4edda;color:#155724}
+.badge.expense-tag{background:#f8d7da;color:#721c24}
+.badge.recurring-tag{background:#e2e8f0;color:#4a5568}
+.badge.obligation-tag{background:#fef3cd;color:#856404}
+.action-group{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+select.cat-select,select.rule-scope{padding:.28rem .5rem;border:1px solid #ccc;border-radius:4px;font-size:.8rem;background:#fff}
+label.make-rule-label{display:flex;align-items:center;gap:.25rem;font-size:.8rem;cursor:pointer;white-space:nowrap}
+label.bundle-label{color:#1a365d;font-weight:600}
+button.approve-btn{padding:.28rem .7rem;border:none;border-radius:4px;cursor:pointer;font-size:.8rem;font-weight:600;background:#1a365d;color:#fff}
+button.approve-btn:hover{background:#2d4a7a}
+button.undo-btn{padding:.28rem .6rem;border:none;border-radius:4px;cursor:pointer;font-size:.8rem;font-weight:500;background:#e9ecef;color:#333}
+button.undo-btn:hover{background:#dee2e6}
+.empty{padding:2rem;text-align:center;color:#888;font-size:.9rem}
+
+/* ── Alerts ── */
+.alert-warning{background:#fffbeb;border:1px solid #f6ad55;border-radius:8px;padding:1rem;margin-bottom:.75rem}
+.alert-warning .alert-title{font-weight:700;color:#92400e;margin-bottom:.5rem;font-size:.9rem}
+.alert-item{font-size:.82rem;color:#78350f;padding:.2rem 0}
+.alert-ok{background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;padding:.75rem 1rem;margin-bottom:.75rem;font-size:.85rem;color:#065f46;font-weight:500}
+
+/* ── Forecast table ── */
+.fc-tbl{width:100%;border-collapse:collapse}
+.fc-tbl th{padding:.5rem 1rem;text-align:left;font-size:.77rem;color:#666;font-weight:600;border-bottom:1px solid #eee;background:#fafafa}
+.fc-tbl td{padding:.5rem 1rem;font-size:.82rem;border-bottom:1px solid #f5f5f5;vertical-align:middle}
+.fc-tbl tr:last-child td{border-bottom:none}
+.fc-tbl tr.crunch-row td{background:#fff8f0}
+
+/* ── Forecast recurring list ── */
+.rec-row{display:grid;grid-template-columns:160px 80px 100px 100px 70px;gap:.5rem;padding:.4rem 1rem;align-items:center;border-bottom:1px solid #f8f8f8;font-size:.82rem}
+.rec-row:last-child{border-bottom:none}
+.rec-hdr{background:#fafafa;font-weight:600;font-size:.77rem;color:#666;border-bottom:1px solid #eee}
+
+/* ── Inline forms ── */
+.inline-form{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.75rem 1rem;border-top:1px solid #f0f0f0;background:#fafffe}
+.form-input{padding:.3rem .6rem;border:1px solid #ccc;border-radius:4px;font-size:.82rem;background:#fff;min-width:80px}
+.form-input:focus{outline:none;border-color:#4a7fb5}
+.btn-primary{padding:.32rem .8rem;border:none;border-radius:4px;cursor:pointer;font-size:.82rem;font-weight:600;background:#1a365d;color:#fff}
+.btn-primary:hover{background:#2d4a7a}
+.btn-sec{padding:.32rem .7rem;border:1px solid #ccc;border-radius:4px;cursor:pointer;font-size:.82rem;background:#fff;color:#555}
+.btn-sec:hover{background:#f0f0f0}
+.btn-sm{padding:.2rem .6rem;border:1px solid #ccc;background:#fff;border-radius:12px;cursor:pointer;font-size:.75rem;color:#555}
+.btn-sm:hover{background:#f0f0f0;border-color:#888}
+.btn-danger{padding:.2rem .6rem;border:none;border-radius:4px;cursor:pointer;font-size:.75rem;background:#fee2e2;color:#c53030}
+.btn-danger:hover{background:#fca5a5}
+.btn-ghost{padding:.2rem .6rem;border:1px solid #d0d5dd;background:transparent;border-radius:4px;cursor:pointer;font-size:.75rem;color:#555}
+.btn-ghost:hover{background:#f0f0f0}
+
+/* ── Waterfall ── */
+.wf-level{padding:.75rem 1rem;border-bottom:1px solid #f0f0f0}
+.wf-level:last-child{border-bottom:none}
+.wf-level-hdr{display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem}
+.wf-level-tag{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:.15rem .45rem;border-radius:10px}
+.tag-buffer{background:#d4edda;color:#155724}
+.tag-emergency{background:#cce5ff;color:#004085}
+.tag-debt{background:#f8d7da;color:#721c24}
+.tag-sinking{background:#d1ecf1;color:#0c5460}
+.tag-retirement{background:#e2d9f3;color:#4b0082}
+.wf-name{font-weight:600;font-size:.9rem}
+.wf-funded{font-size:.72rem;font-weight:700;color:#276749;background:#d4edda;padding:.1rem .4rem;border-radius:10px;margin-left:auto}
+.wf-progress-wrap{background:#f0f0f0;border-radius:4px;height:8px;overflow:hidden;margin:.35rem 0}
+.wf-progress-fill{height:100%;border-radius:4px;transition:width .4s}
+.fill-buffer{background:#276749} .fill-emergency{background:#2c5282} .fill-debt{background:#c53030}
+.fill-sinking{background:#2b6cb0} .fill-retirement{background:#553c9a}
+.wf-meta{font-size:.8rem;color:#666;display:flex;gap:1rem;flex-wrap:wrap}
+.wf-meta strong{color:#333}
+.wf-waiting{font-size:.78rem;color:#aaa;font-style:italic}
+
+/* ── Debts ── */
+.debt-row{display:grid;grid-template-columns:1fr 100px 70px 100px 80px 32px;gap:.5rem;padding:.5rem 1rem;align-items:center;border-bottom:1px solid #f8f8f8;font-size:.82rem}
+.debt-row:last-child{border-bottom:none}
+.debt-hdr{background:#fafafa;font-weight:600;font-size:.77rem;color:#666;border-bottom:1px solid #eee}
+.apr-high{color:#c53030;font-weight:700}
+.apr-low{color:#888}
+
+/* ── What-if ── */
+.whatif-form{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.75rem 1rem;border-bottom:1px solid #f0f0f0}
+#wi-result{padding:.75rem 1rem}
+.wi-row{display:grid;grid-template-columns:160px 1fr 1fr;gap:.5rem;padding:.35rem 0;font-size:.82rem;border-bottom:1px solid #f8f8f8}
+.wi-row:last-child{border-bottom:none}
+.wi-hdr{font-weight:600;font-size:.77rem;color:#666}
+.wi-change-pos{color:#276749;font-weight:600}
+.wi-change-neg{color:#c53030;font-weight:600}
+
+/* ── Obligation list ── */
+.ob-row{display:grid;grid-template-columns:100px 1fr 100px 60px;gap:.5rem;padding:.45rem 1rem;align-items:center;border-bottom:1px solid #f8f8f8;font-size:.82rem}
+.ob-row:last-child{border-bottom:none}
+.ob-hdr{background:#fafafa;font-weight:600;font-size:.77rem;color:#666;border-bottom:1px solid #eee}
+
+/* ── Category management ── */
+.cat-mgmt-row{display:grid;grid-template-columns:1fr 80px 60px 100px;gap:.5rem;padding:.45rem 1rem;align-items:center;border-bottom:1px solid #f8f8f8;font-size:.82rem}
+.cat-mgmt-row:last-child{border-bottom:none}
+.cat-mgmt-hdr{background:#fafafa;font-weight:600;font-size:.77rem;color:#666;border-bottom:1px solid #eee}
+.cat-inactive{opacity:.45;text-decoration:line-through}
+.cat-name-edit{padding:.2rem .4rem;border:1px solid #4a7fb5;border-radius:4px;font-size:.82rem;width:100%}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:1.5rem;right:1.5rem;background:#1a365d;color:#fff;padding:.7rem 1.1rem;border-radius:8px;font-size:.85rem;font-weight:500;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:9999;pointer-events:none;animation:toastIn .2s ease}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Finance Planner</h1>
+  <nav class="header-nav">
+    <button class="nav-btn active" id="nav-dashboard">Dashboard</button>
+    <button class="nav-btn" id="nav-forecast">Forecast</button>
+    <button class="nav-btn" id="nav-goals">Goals</button>
+    <button class="nav-btn" id="nav-review">
+      Review <span class="nav-badge" id="review-badge" style="display:none">0</span>
+    </button>
+    <button class="nav-btn" id="nav-categories">Categories</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ── DASHBOARD VIEW ── -->
+<div id="view-dashboard">
+  <div class="period-nav">
+    <button class="arrow" id="prev-period">‹</button>
+    <span id="period-label"></span>
+    <button class="arrow" id="next-period">›</button>
+    <div class="view-toggle">
+      <button class="vt-btn active" id="toggle-month">Month</button>
+      <button class="vt-btn" id="toggle-week">Week</button>
+    </div>
+  </div>
+  <div class="stat-grid">
+    <div class="stat surplus" id="surplus-card">
+      <div class="stat-label">Surplus</div>
+      <div class="stat-value" id="val-surplus">—</div>
+      <div class="stat-sub" id="val-unreviewed" style="display:none"></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Income</div>
+      <div class="stat-value pos" id="val-income">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Expenses</div>
+      <div class="stat-value neg" id="val-expenses">—</div>
+    </div>
+  </div>
+  <div class="acct-row" id="acct-row"></div>
+  <div class="panel">
+    <div class="panel-hdr"><span>Spending by Category</span></div>
+    <div id="cat-breakdown"><div class="empty">Loading…</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr"><span id="trend-label">Trend</span></div>
+    <div id="trend"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
+<!-- ── FORECAST VIEW ── -->
+<div id="view-forecast" style="display:none">
+  <div class="stat-grid">
+    <div class="stat">
+      <div class="stat-label">Monthly Income</div>
+      <div class="stat-value pos" id="fc-income">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Monthly Committed</div>
+      <div class="stat-value neg" id="fc-committed">—</div>
+    </div>
+    <div class="stat surplus" id="fc-disc-card">
+      <div class="stat-label">Projected Discretionary</div>
+      <div class="stat-value" id="fc-discretionary">—</div>
+      <div class="stat-sub" id="fc-disc-sub">90-day projection</div>
+    </div>
+  </div>
+
+  <div id="fc-alerts"></div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>90-Day Timeline</span></div>
+    <div id="fc-timeline"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>Recurring Items Detected</span></div>
+    <div id="fc-recurring"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Upcoming Obligations</span>
+      <button class="btn-sm" id="btn-add-ob">+ Add</button>
+    </div>
+    <div id="add-ob-form" style="display:none">
+      <div class="inline-form">
+        <input type="text"   id="ob-name"   placeholder="Name"       class="form-input" style="min-width:140px" />
+        <input type="date"   id="ob-date"   class="form-input" />
+        <input type="number" id="ob-amount" placeholder="Amount ($)" class="form-input" style="width:120px" step="1" min="0" />
+        <label class="make-rule-label"><input type="checkbox" id="ob-repeat" /> Repeat</label>
+        <div id="ob-repeat-opts" style="display:none;gap:.4rem;align-items:center">
+          <select id="ob-freq" class="form-input">
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="annually">Annually</option>
+          </select>
+          <input type="number" id="ob-count" value="12" min="1" max="60" class="form-input" style="width:60px" title="Number of occurrences" />
+          <span style="font-size:.8rem;color:#666">times</span>
+        </div>
+        <button class="btn-primary" id="ob-save">Save</button>
+        <button class="btn-sec"     id="ob-cancel">Cancel</button>
+      </div>
+    </div>
+    <div id="fc-obligations"><div class="empty">None in the next 90 days.</div></div>
+  </div>
+</div>
+
+<!-- ── GOALS VIEW ── -->
+<div id="view-goals" style="display:none">
+
+  <!-- Prominent Add Goal CTA -->
+  <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-bottom:.5rem">
+    <button class="btn-sm" id="btn-add-goal" style="padding:.4rem 1rem;font-size:.82rem">+ New Goal</button>
+    <button class="btn-sm" id="btn-add-debt" style="padding:.4rem 1rem;font-size:.82rem">+ New Debt</button>
+  </div>
+
+  <!-- Add Goal form (starts open so it's discoverable) -->
+  <div class="panel" id="add-goal-panel" style="display:none">
+    <div class="panel-hdr">
+      <span>New Goal</span>
+      <button class="btn-sm" id="goal-cancel">✕ Close</button>
+    </div>
+    <div class="inline-form">
+      <input type="text"   id="goal-name"     placeholder="Goal name"           class="form-input" style="min-width:140px" />
+      <select id="goal-type" class="form-input">
+        <option value="sinking">Sinking (one-time savings)</option>
+        <option value="emergency">Emergency fund</option>
+        <option value="buffer">Starter buffer</option>
+        <option value="retirement">Retirement (ongoing)</option>
+      </select>
+      <input type="number" id="goal-target"   placeholder="Target $ (optional)"  class="form-input" style="width:150px" step="1" min="0" />
+      <input type="number" id="goal-current"  placeholder="Current balance ($)"  class="form-input" style="width:150px" step="1" min="0" />
+      <input type="number" id="goal-monthly"  placeholder="Monthly target ($/mo)" class="form-input" style="width:160px" step="1" min="0" />
+      <input type="number" id="goal-priority" placeholder="Priority (1=first)"   class="form-input" style="width:130px" min="1" value="10" />
+      <button class="btn-primary" id="goal-save">Save Goal</button>
+    </div>
+  </div>
+
+  <!-- Add Debt form -->
+  <div class="panel" id="add-debt-panel" style="display:none">
+    <div class="panel-hdr">
+      <span>New Debt</span>
+      <button class="btn-sm" id="debt-cancel">✕ Close</button>
+    </div>
+    <div class="inline-form">
+      <input type="text"   id="debt-name"    placeholder="Loan name"        class="form-input" style="min-width:130px" />
+      <input type="number" id="debt-balance" placeholder="Balance ($)"      class="form-input" style="width:120px" step="1" min="0" />
+      <input type="number" id="debt-apr"     placeholder="APR (%)"          class="form-input" style="width:80px"  step="0.01" min="0" />
+      <input type="number" id="debt-min"     placeholder="Min pmt ($/mo)"   class="form-input" style="width:130px" step="1"    min="0" />
+      <button class="btn-primary" id="debt-save">Save Debt</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Goals Waterfall</span>
+      <span id="goals-disc-note" style="font-size:.78rem;color:#888;font-weight:400"></span>
+    </div>
+    <div id="waterfall-list"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>Debts</span></div>
+    <div id="debts-list"><div class="empty">No debts recorded. Use + New Debt above.</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>What-If Calculator</span></div>
+    <div class="whatif-form">
+      <span style="font-size:.85rem">Redirect</span>
+      <input type="number" id="wi-amount" placeholder="$/mo" step="1" min="0" class="form-input" style="width:100px" />
+      <span style="font-size:.85rem">per month to</span>
+      <select id="wi-goal" class="form-input"></select>
+      <button class="btn-primary" id="wi-calc">Calculate Impact</button>
+    </div>
+    <div id="wi-result"></div>
+  </div>
+</div>
+
+<!-- ── REVIEW VIEW ── -->
+<div id="view-review" style="display:none">
+  <div class="filter-bar">
+    <button class="filter-btn active" data-filter="needsReview">Needs Review</button>
+    <button class="filter-btn" data-filter="all">All</button>
+    <button class="filter-btn" data-filter="approved">Approved</button>
+  </div>
+  <div class="card" style="margin-bottom:.75rem">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Merchant</th><th>Account</th>
+          <th>Amount</th><th>Category</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="txn-body"></tbody>
+    </table>
+    <div id="empty-msg" class="empty" style="display:none">No transactions match this filter.</div>
+  </div>
+
+</div>
+
+<!-- ── CATEGORIES VIEW ── -->
+<div id="view-categories" style="display:none">
+
+  <!-- Auto-Categorize panel -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Auto-Categorize with Local LLM</span>
+      <button class="btn-sm" id="btn-run-llm" disabled>Run</button>
+    </div>
+    <div id="llm-status" style="padding:.75rem 1rem">
+      <div class="empty">Checking LLM connection…</div>
+    </div>
+  </div>
+
+  <!-- Manage Categories panel -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Manage Categories</span>
+      <button class="btn-sm" id="btn-add-cat">+ Add Category</button>
+    </div>
+    <div id="add-cat-form" style="display:none">
+      <div class="inline-form">
+        <input type="text" id="cat-name-input" placeholder="Category name" class="form-input" style="min-width:160px" />
+        <select id="cat-type-input" class="form-input">
+          <option value="expense">Expense</option>
+          <option value="income">Income</option>
+        </select>
+        <button class="btn-primary" id="cat-save">Save</button>
+        <button class="btn-sec"     id="cat-cancel-btn">Cancel</button>
+      </div>
+    </div>
+    <div id="cats-list"><div class="empty">Loading…</div></div>
+  </div>
+
+</div>
+
+</main>
+
+<script>
+/* ─── State ─── */
+let currentPeriod = todayPeriod();
+let currentWeek   = todayMonday();
+let dashMode      = 'month';
+let transactions  = [];
+let categories    = [];
+let allCategories = [];
+let reviewFilter  = 'needsReview';
+let goalsData     = null;
+
+/* ─── Boot ─── */
+async function init() {
+  const [dash, txns, cats] = await Promise.all([
+    fetch(`/api/dashboard?period=${currentPeriod}`).then(r => r.json()),
+    fetch('/api/transactions').then(r => r.json()),
+    fetch('/api/categories').then(r => r.json()),
+  ]);
+  transactions = txns;
+  categories   = cats;
+  renderDashboard(dash);
+}
+
+/* ─── Dashboard ─── */
+async function loadDashboard() {
+  const url = dashMode === 'week'
+    ? `/api/dashboard?week=${currentWeek}`
+    : `/api/dashboard?period=${currentPeriod}`;
+  const data = await fetch(url).then(r => r.json());
+  renderDashboard(data);
+}
+
+function renderDashboard(data) {
+  const isWeek = data.mode === 'week';
+
+  document.getElementById('period-label').textContent = isWeek
+    ? weekLabel(data.weekStart)
+    : periodLabel(data.period);
+  document.getElementById('trend-label').textContent = isWeek ? 'Weekly Trend (8 weeks)' : 'Monthly Trend';
+
+  const surplus = data.discretionaryCents;
+  document.getElementById('val-surplus').textContent  = fmtAmt(surplus);
+  document.getElementById('val-surplus').className    = 'stat-value ' + (surplus >= 0 ? 'pos' : 'neg');
+  document.getElementById('surplus-card').className   = 'stat surplus' + (surplus < 0 ? ' deficit' : '');
+  document.getElementById('val-income').textContent   = fmtAmt(data.incomeCents);
+  document.getElementById('val-expenses').textContent = fmtAmt(data.expenseCents);
+
+  const unrev = document.getElementById('val-unreviewed');
+  if (data.uncategorizedCents < 0) {
+    unrev.textContent   = `+${fmtDollarsAbs(Math.abs(data.uncategorizedCents))} unreviewed`;
+    unrev.style.display = '';
+  } else {
+    unrev.style.display = 'none';
+  }
+
+  document.getElementById('acct-row').innerHTML = data.accountBalances.map(a => `
+    <div class="acct-card" data-acct-id="${a.id}" data-acct-name="${esc(a.name)}">
+      <div class="acct-name acct-rename-trigger" style="display:flex;align-items:center;gap:.25rem;cursor:pointer" title="Click to rename">
+        <span class="acct-label">${esc(a.name)}${a.lastFour ? ' ···' + a.lastFour : ''}</span>
+        <span style="font-size:.65rem;color:#ccc">✎</span>
+      </div>
+      <div class="acct-bal ${a.lastKnownBalanceCents < 0 ? 'neg' : 'pos'}">${fmtAmt(a.lastKnownBalanceCents)}</div>
+    </div>`).join('');
+
+  const nr    = data.counts.needsReview;
+  const badge = document.getElementById('review-badge');
+  badge.textContent   = nr;
+  badge.style.display = nr > 0 ? '' : 'none';
+
+  renderCatBreakdown(data.categoryBreakdown, data.expenseCents);
+  renderTrend(data.trend, data.mode === 'week' ? data.weekStart : data.period, isWeek);
+}
+
+function renderCatBreakdown(breakdown, totalExpenseCents) {
+  const el       = document.getElementById('cat-breakdown');
+  const expenses = breakdown.filter(r => r.categoryType === 'expense').sort((a, b) => a.totalCents - b.totalCents);
+  const incomes  = breakdown.filter(r => r.categoryType === 'income');
+  const totalAbs = Math.abs(totalExpenseCents) || 1;
+
+  if (!expenses.length && !incomes.length) {
+    el.innerHTML = '<div class="empty">No categorised transactions this period.</div>';
+    return;
+  }
+
+  const expHtml = expenses.map(r => {
+    const pct = +(Math.abs(r.totalCents) / totalAbs * 100).toFixed(1);
+    return `<div class="cat-row">
+      <span class="cat-name">${esc(r.categoryName)}</span>
+      <div class="cat-bar-wrap"><div class="cat-bar" style="width:${pct}%"></div></div>
+      <span class="cat-pct">${pct}%</span>
+      <span class="cat-amt neg">${fmtAmt(r.totalCents)}</span>
+    </div>`;
+  }).join('');
+
+  const incHtml = incomes.length
+    ? `<div class="section-lbl">Income</div>` + incomes.map(r => `
+        <div class="cat-row">
+          <span class="cat-name">${esc(r.categoryName)}</span>
+          <div class="cat-bar-wrap"><div class="cat-bar income-bar" style="width:100%"></div></div>
+          <span class="cat-pct"></span>
+          <span class="cat-amt pos">${fmtAmt(r.totalCents)}</span>
+        </div>`).join('')
+    : '';
+
+  el.innerHTML = (expenses.length ? `<div class="section-lbl">Expenses</div>${expHtml}` : '') + incHtml;
+}
+
+function renderTrend(trend, currentKey, isWeek) {
+  const el = document.getElementById('trend');
+  if (!trend.length) { el.innerHTML = '<div class="empty">No trend data yet.</div>'; return; }
+
+  if (isWeek) {
+    const rows = trend.map(r => {
+      const surplus = r.incomeCents + r.expenseCents;
+      const isCur   = r.weekStart === currentKey;
+      const label   = weekShortLabel(r.weekStart, r.weekEnd);
+      return `<tr class="${isCur ? 'cur' : ''}">
+        <td>${label}</td>
+        <td class="pos">${fmtAmt(r.incomeCents)}</td>
+        <td class="neg">${fmtAmt(r.expenseCents)}</td>
+        <td class="${surplus >= 0 ? 'pos' : 'neg'}">${fmtAmt(surplus)}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table class="trend-tbl">
+      <thead><tr><th>Week</th><th>Income</th><th>Expenses</th><th>Surplus</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  } else {
+    const rows = trend.map(r => {
+      const surplus = r.incomeCents + r.expenseCents;
+      return `<tr class="${r.month === currentKey ? 'cur' : ''}">
+        <td>${periodLabel(r.month)}</td>
+        <td class="pos">${fmtAmt(r.incomeCents)}</td>
+        <td class="neg">${fmtAmt(r.expenseCents)}</td>
+        <td class="${surplus >= 0 ? 'pos' : 'neg'}">${fmtAmt(surplus)}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table class="trend-tbl">
+      <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Surplus</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  }
+}
+
+/* ─── Dashboard mode toggle ─── */
+document.getElementById('toggle-month').addEventListener('click', () => {
+  if (dashMode === 'month') return;
+  dashMode = 'month';
+  document.getElementById('toggle-month').classList.add('active');
+  document.getElementById('toggle-week').classList.remove('active');
+  loadDashboard();
+});
+document.getElementById('toggle-week').addEventListener('click', () => {
+  if (dashMode === 'week') return;
+  dashMode = 'week';
+  document.getElementById('toggle-week').classList.add('active');
+  document.getElementById('toggle-month').classList.remove('active');
+  loadDashboard();
+});
+
+/* ─── Forecast ─── */
+async function loadForecast() {
+  document.getElementById('fc-timeline').innerHTML   = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-recurring').innerHTML  = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-obligations').innerHTML = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-alerts').innerHTML     = '';
+
+  const data = await fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null);
+  if (!data) { document.getElementById('fc-timeline').innerHTML = '<div class="empty">Error loading forecast.</div>'; return; }
+  renderForecast(data);
+}
+
+function renderForecast(data) {
+  const d = data.discretionary;
+  document.getElementById('fc-income').textContent        = fmtAmt(d.monthlyIncomeCents);
+  document.getElementById('fc-committed').textContent     = fmtAmt(d.monthlyCommittedCents);
+  document.getElementById('fc-discretionary').textContent = fmtAmt(d.monthlyDiscretionaryCents);
+  document.getElementById('fc-disc-card').className       = 'stat surplus' + (d.monthlyDiscretionaryCents < 0 ? ' deficit' : '');
+  document.getElementById('fc-disc-sub').textContent      = `avg over ${data.horizonDays}-day window`;
+
+  const alertEl = document.getElementById('fc-alerts');
+  if (data.crunchWindows && data.crunchWindows.length > 0) {
+    alertEl.innerHTML = `<div class="alert-warning">
+      <div class="alert-title">⚠ Cash Crunch Windows — balance will dip below buffer</div>
+      ${data.crunchWindows.map(w => `
+        <div class="alert-item">
+          <strong>${w.startDate}</strong> → <strong>${w.endDate ?? 'ongoing'}</strong>
+          — lowest $${Math.round(w.lowestBalanceCents / 100)},
+          shortfall ${fmtDollarsAbs(w.shortfallCents)} below $1,000 buffer
+        </div>`).join('')}
+    </div>`;
+  } else {
+    alertEl.innerHTML = `<div class="alert-ok">✓ No cash crunches projected in the next ${data.horizonDays} days</div>`;
+  }
+
+  const timelineEl = document.getElementById('fc-timeline');
+  if (!data.timeline || !data.timeline.length) {
+    timelineEl.innerHTML = '<div class="empty">No events in this window.</div>';
+  } else {
+    const crunchDates = new Set((data.crunchWindows ?? []).map(w => w.startDate));
+    const rows = data.timeline.map(day => {
+      const isCrunch = crunchDates.has(day.date);
+      return day.events.map((e, i) => {
+        const amtCls = e.amountCents > 0 ? 'pos' : (e.source === 'obligation' ? 'warn' : 'neg');
+        const badge  = e.source === 'paycheck'   ? '<span class="badge income-tag">Paycheck</span>'
+                     : e.source === 'obligation' ? '<span class="badge obligation-tag">Obligation</span>'
+                     : `<span class="badge recurring-tag">${e.frequency ?? 'recurring'}</span>`;
+        return `<tr class="${isCrunch && i === 0 ? 'crunch-row' : ''}">
+          <td>${i === 0 ? day.date : ''}</td>
+          <td>${esc(e.merchant)}</td>
+          <td>${badge}</td>
+          <td class="amt ${amtCls}">${fmtAmt(e.amountCents)}</td>
+        </tr>`;
+      }).join('');
+    }).join('');
+    timelineEl.innerHTML = `<table class="fc-tbl">
+      <thead><tr><th>Date</th><th>Event</th><th>Type</th><th>Amount</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  }
+
+  const recEl = document.getElementById('fc-recurring');
+  const recExpenses = (data.recurringExpenses ?? []).sort((a, b) => a.amountCents - b.amountCents);
+  if (!recExpenses.length) {
+    recEl.innerHTML = '<div class="empty">No recurring items detected — add 2+ months of history.</div>';
+  } else {
+    recEl.innerHTML = `
+      <div class="rec-row rec-hdr">
+        <span>Merchant</span><span>Frequency</span><span>Next Due</span><span>Avg Amount</span><span>Confidence</span>
+      </div>
+      ${recExpenses.map(r => `
+        <div class="rec-row">
+          <span>${esc(r.merchant)}</span>
+          <span>${r.frequency}</span>
+          <span>${r.nextDate}</span>
+          <span class="neg">${fmtAmt(r.amountCents)}</span>
+          <span style="color:${r.confidence === 'high' ? '#276749' : '#b7791f'}">${r.confidence}</span>
+        </div>`).join('')}`;
+  }
+
+  renderObligations();
+}
+
+async function renderObligations() {
+  const obs = await fetch('/api/obligations?withinDays=90').then(r => r.json()).catch(() => []);
+  const el  = document.getElementById('fc-obligations');
+  if (!obs.length) {
+    el.innerHTML = '<div class="empty">None in the next 90 days.</div>';
+    return;
+  }
+  el.innerHTML = `
+    <div class="ob-row ob-hdr"><span>Date</span><span>Name</span><span>Amount</span><span></span></div>
+    ${obs.map(ob => `
+      <div class="ob-row">
+        <span>${ob.date}</span>
+        <span>${esc(ob.name)}</span>
+        <span class="neg">${ob.typicalCents ? fmtDollarsAbs(ob.typicalCents) : '—'}</span>
+        <button class="btn-danger" data-ob-id="${ob.id}">Remove</button>
+      </div>`).join('')}`;
+}
+
+/* ─── Goals ─── */
+async function loadGoals() {
+  document.getElementById('waterfall-list').innerHTML = '<div class="empty">Loading…</div>';
+  const data = await fetch('/api/goals').then(r => r.json()).catch(() => null);
+  if (!data) { document.getElementById('waterfall-list').innerHTML = '<div class="empty">Error loading goals.</div>'; return; }
+  goalsData = data;
+  renderGoals(data);
+}
+
+function renderGoals(data) {
+  const disc = data.discretionaryCents ?? 0;
+  document.getElementById('goals-disc-note').textContent = disc > 0
+    ? `${fmtAmt(disc)}/mo available`
+    : 'Run Forecast first to see accurate allocations';
+
+  const wfEl = document.getElementById('waterfall-list');
+  if (!data.waterfall?.allocations?.length) {
+    wfEl.innerHTML = '<div class="empty">No goals yet — click + New Goal above to add one.</div>';
+  } else {
+    wfEl.innerHTML = data.waterfall.allocations.map(a => {
+      const typeTag   = { buffer:'tag-buffer', emergency:'tag-emergency', debt:'tag-debt', sinking:'tag-sinking', retirement:'tag-retirement' }[a.type] ?? 'tag-sinking';
+      const typeLabel = { buffer:'L1 Buffer', emergency:'L2 Emergency', debt:'L3 Debt', sinking:'L4 Sinking', retirement:'L4 Retirement' }[a.type] ?? a.type;
+      const fillCls   = { buffer:'fill-buffer', emergency:'fill-emergency', debt:'fill-debt', sinking:'fill-sinking', retirement:'fill-retirement' }[a.type] ?? 'fill-sinking';
+
+      const funded  = a.etaMonths === 0;
+      const hasProg = a.targetCents !== null;
+      const pct     = hasProg ? Math.min(100, Math.round((a.currentCents / a.targetCents) * 100)) : 0;
+
+      const progHtml = hasProg ? `
+        <div class="wf-progress-wrap">
+          <div class="wf-progress-fill ${fillCls}" style="width:${pct}%"></div>
+        </div>` : '';
+
+      const metaHtml = funded
+        ? `<div class="wf-meta"><span>✓ <strong>Fully funded</strong></span></div>`
+        : a.allocatedCents > 0
+          ? `<div class="wf-meta">
+               <span><strong>${fmtDollarsAbs(a.allocatedCents)}/mo</strong> allocated</span>
+               ${a.etaMonths !== null ? `<span>ETA: <strong>${a.etaMonths} months</strong></span>` : ''}
+               ${hasProg ? `<span>${fmtDollarsAbs(a.currentCents)} of ${fmtDollarsAbs(a.targetCents)} (${pct}%)</span>` : ''}
+             </div>`
+          : `<div class="wf-waiting">Waiting for higher-priority levels to fill first</div>`;
+
+      return `<div class="wf-level">
+        <div class="wf-level-hdr">
+          <span class="wf-level-tag ${typeTag}">${typeLabel}</span>
+          <span class="wf-name">${esc(a.name)}</span>
+          ${funded ? '<span class="wf-funded">✓ FUNDED</span>' : ''}
+          ${a.aprBasisPoints !== null ? `<span class="${a.aprBasisPoints > 600 ? 'apr-high' : 'apr-low'}">${(a.aprBasisPoints/100).toFixed(1)}% APR</span>` : ''}
+          <button class="btn-danger" style="margin-left:auto;font-size:.72rem" data-delete-goal="${a.id}" title="Remove goal">✕</button>
+        </div>
+        ${progHtml}
+        ${metaHtml}
+      </div>`;
+    }).join('');
+  }
+
+  const debtsEl = document.getElementById('debts-list');
+  if (!data.debts?.length) {
+    debtsEl.innerHTML = '<div class="empty">No debts recorded. Use + New Debt above.</div>';
+  } else {
+    debtsEl.innerHTML = `
+      <div class="debt-row debt-hdr">
+        <span>Name</span><span>Balance</span><span>APR</span><span>Min Pmt</span><span>Status</span><span></span>
+      </div>
+      ${data.debts.map(d => {
+        const hi = d.aprBasisPoints > 600;
+        return `<div class="debt-row">
+          <span>${esc(d.name)}</span>
+          <span>${fmtDollarsAbs(d.balanceCents)}</span>
+          <span class="${hi ? 'apr-high' : 'apr-low'}">${(d.aprBasisPoints/100).toFixed(1)}%${hi ? ' ⚡' : ''}</span>
+          <span>${fmtDollarsAbs(d.minPaymentCents)}/mo</span>
+          <span style="font-size:.75rem;color:${hi ? '#c53030' : '#888'}">${hi ? 'Waterfall L3' : 'Min pmt only'}</span>
+          <button class="btn-danger" style="font-size:.72rem" data-delete-debt="${d.id}" title="Remove debt">✕</button>
+        </div>`;
+      }).join('')}`;
+  }
+
+  const wiSelect = document.getElementById('wi-goal');
+  const sinkGoals = (data.goals ?? []).filter(g => ['sinking','retirement','emergency'].includes(g.type) && g.status === 'active');
+  wiSelect.innerHTML = sinkGoals.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+}
+
+function renderWhatIfResult(wi, baseWaterfall) {
+  const el = document.getElementById('wi-result');
+  if (!wi?.allocations) { el.innerHTML = ''; return; }
+  const baseMap = Object.fromEntries((baseWaterfall ?? []).map(a => [a.name, a]));
+  const rows = wi.allocations.map(a => {
+    const base      = baseMap[a.name];
+    const baseEta   = base?.etaMonths   ?? null;
+    const baseAlloc = base?.allocatedCents ?? 0;
+    const etaCell     = a.etaMonths === 0 ? '✓ Funded' : a.etaMonths === null ? '—' : `${a.etaMonths} mo`;
+    const baseEtaCell = baseEta   === 0 ? '✓ Funded' : baseEta   === null ? '—' : `${baseEta} mo`;
+    const etaCls = a.etaMonths !== baseEta
+      ? (a.etaMonths !== null && baseEta !== null && a.etaMonths > (baseEta ?? 0) ? 'wi-change-neg' : 'wi-change-pos')
+      : '';
+    return `<div class="wi-row">
+      <span>${esc(a.name)}</span>
+      <span>${fmtDollarsAbs(baseAlloc)}/mo · ${baseEtaCell}</span>
+      <span class="${etaCls}">${fmtDollarsAbs(a.allocatedCents)}/mo · ${etaCell}</span>
+    </div>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="wi-row wi-hdr"><span>Goal</span><span>Current Plan</span><span>With Redirection</span></div>
+    ${rows}
+    <div style="padding:.5rem 0;font-size:.78rem;color:#888">
+      ${fmtDollarsAbs(wi.lockedAmount ?? 0)}/mo locked for selected goal;
+      remaining ${fmtDollarsAbs((wi.discretionaryCents ?? 0) - (wi.lockedAmount ?? 0))}/mo flows to higher-priority levels.
+    </div>`;
+}
+
+/* ─── Review ─── */
+function renderReview() {
+  const filtered = transactions.filter(t => {
+    if (reviewFilter === 'needsReview') return t.reviewStatus === 'needsReview';
+    if (reviewFilter === 'approved')    return t.reviewStatus === 'approved';
+    return true;
+  });
+
+  const body  = document.getElementById('txn-body');
+  const empty = document.getElementById('empty-msg');
+
+  if (!filtered.length) {
+    body.innerHTML       = '';
+    empty.style.display  = '';
+    return;
+  }
+  empty.style.display = 'none';
+
+  body.innerHTML = filtered.map(t => {
+    const isRev  = t.reviewStatus === 'needsReview';
+    const amtCls = t.amountCents < 0 ? 'neg' : 'pos';
+    const extra  = (t.isTransfer         ? '<span class="badge xfer">Transfer</span>' : '') +
+                   (t.isCreditCardPayment ? '<span class="badge ccp">Payment</span>'  : '');
+    const status  = isRev
+      ? '<span class="badge review">Review</span>'
+      : '<span class="badge approved">Approved</span>';
+
+    // Count other needsReview transactions with the same merchant (excluding this one)
+    const merchantKey = normKey(t.merchant || t.normalizedMerchant);
+    const similarCount = isRev
+      ? transactions.filter(x =>
+          x.id !== t.id &&
+          x.reviewStatus === 'needsReview' &&
+          normKey(x.merchant || x.normalizedMerchant) === merchantKey
+        ).length
+      : 0;
+
+    const actions = isRev
+      ? `<div class="action-group" data-id="${t.id}" data-merchant="${esc(merchantKey)}">
+           <select class="cat-select">${catOptions(t.categoryId ?? t.suggestedCategoryId)}</select>
+           ${t.suggestedCategoryId && !t.categoryId ? '<span style="font-size:.7rem;color:#888;white-space:nowrap">AI ✦</span>' : ''}
+           <label class="make-rule-label"><input type="checkbox" class="make-rule"> Rule?</label>
+           <select class="rule-scope" style="display:none">
+             <option value="merchant">By merchant</option>
+             <option value="description">By description</option>
+           </select>
+           ${similarCount > 0
+             ? `<label class="make-rule-label bundle-label">
+                  <input type="checkbox" class="bundle-similar" checked>
+                  +${similarCount} similar
+                </label>`
+             : ''}
+           <button class="approve-btn">Approve</button>
+         </div>`
+      : `<button class="undo-btn" data-id="${t.id}">Undo</button>`;
+
+    return `<tr class="${isRev ? 'row-review' : ''}" data-id="${t.id}">
+      <td>${t.postedDate}</td>
+      <td>${esc(t.merchant || t.normalizedMerchant || '')}${extra}</td>
+      <td>${esc(t.accountName)}${t.lastFour ? ' ···' + t.lastFour : ''}</td>
+      <td class="amt ${amtCls}">${fmtAmt(t.amountCents)}</td>
+      <td>${t.categoryName ? esc(t.categoryName) : '<span style="color:#aaa">—</span>'}</td>
+      <td>${status}</td>
+      <td>${actions}</td>
+    </tr>`;
+  }).join('');
+}
+
+function catOptions(selectedId) {
+  return categories.map(c =>
+    `<option value="${c.id}"${c.id === selectedId ? ' selected' : ''}>${esc(c.name)}</option>`
+  ).join('');
+}
+
+// Normalize merchant name for similarity matching: lowercase, strip punctuation/extra spaces.
+function normKey(s) {
+  return String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/* ─── Categories management ─── */
+async function loadCategories() {
+  allCategories = await fetch('/api/categories?all=1').then(r => r.json()).catch(() => []);
+  renderCategories();
+}
+
+function renderCategories() {
+  const el = document.getElementById('cats-list');
+  if (!allCategories.length) { el.innerHTML = '<div class="empty">No categories yet.</div>'; return; }
+
+  const byType = { income: [], expense: [], transfer: [] };
+  allCategories.forEach(c => (byType[c.type] ?? []).push(c));
+
+  const renderSection = (type, label) => {
+    const cats = byType[type];
+    if (!cats.length) return '';
+    return `<div class="section-lbl">${label}</div>` + cats.map(c => `
+      <div class="cat-mgmt-row ${c.isActive ? '' : 'cat-inactive'}" data-cat-id="${c.id}">
+        <span class="cat-display-name">${esc(c.name)}</span>
+        <span><span class="badge ${type === 'income' ? 'income-tag' : 'expense-tag'}">${type}</span></span>
+        <span style="font-size:.75rem;color:${c.isActive ? '#276749' : '#aaa'}">${c.isActive ? 'active' : 'off'}</span>
+        <span style="display:flex;gap:.3rem">
+          <button class="btn-ghost cat-rename-btn" data-id="${c.id}" data-name="${esc(c.name)}">Rename</button>
+          <button class="btn-ghost cat-toggle-btn" data-id="${c.id}" data-active="${c.isActive}">${c.isActive ? 'Disable' : 'Enable'}</button>
+        </span>
+      </div>`).join('');
+  };
+
+  el.innerHTML = renderSection('income', 'Income') + renderSection('expense', 'Expense') + renderSection('transfer', 'Transfer');
+}
+
+/* ─── Review event delegation ─── */
+document.getElementById('txn-body').addEventListener('change', e => {
+  if (e.target.classList.contains('make-rule')) {
+    e.target.closest('.action-group').querySelector('.rule-scope').style.display =
+      e.target.checked ? '' : 'none';
+  }
+});
+
+document.getElementById('txn-body').addEventListener('click', async e => {
+  if (e.target.classList.contains('approve-btn')) {
+    const group        = e.target.closest('.action-group');
+    const id           = parseInt(group.dataset.id, 10);
+    const categoryId   = parseInt(group.querySelector('.cat-select').value, 10);
+    const makeRule     = group.querySelector('.make-rule').checked;
+    const ruleScope    = group.querySelector('.rule-scope').value;
+    const bundleChecked = group.querySelector('.bundle-similar')?.checked ?? false;
+    const merchantKey  = group.dataset.merchant;
+
+    // Collect IDs to approve: always this one, plus similar if bundle is checked.
+    const similarIds = bundleChecked && merchantKey
+      ? transactions
+          .filter(x =>
+            x.id !== id &&
+            x.reviewStatus === 'needsReview' &&
+            normKey(x.merchant || x.normalizedMerchant) === merchantKey
+          )
+          .map(x => x.id)
+      : [];
+
+    const allIds = [id, ...similarIds];
+    const catName = categories.find(c => c.id === categoryId)?.name ?? '';
+
+    let res;
+    if (allIds.length === 1) {
+      res = await fetch(`/api/review/${id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categoryId, makeRule, ruleScope }),
+      });
+    } else {
+      res = await fetch('/api/review/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: allIds, categoryId, makeRule, ruleScope }),
+      });
+    }
+
+    if (res.ok) {
+      const result = await res.json();
+      const approvedIds = result.approved ?? [id];
+      approvedIds.forEach(aid => {
+        const idx = transactions.findIndex(t => t.id === aid);
+        if (idx !== -1) {
+          transactions[idx].reviewStatus = 'approved';
+          transactions[idx].categoryId   = categoryId;
+          transactions[idx].categoryName = catName;
+        }
+      });
+      renderReview();
+      refreshBadge();
+      if (approvedIds.length > 1) {
+        showToast(`Approved ${approvedIds.length} transactions as "${catName}"`);
+      }
+    } else {
+      const err = await res.json().catch(() => ({}));
+      alert('Error: ' + (err.error ?? res.statusText));
+    }
+  }
+
+  if (e.target.classList.contains('undo-btn')) {
+    const id  = parseInt(e.target.dataset.id, 10);
+    const res = await fetch(`/api/review/${id}/undo`, { method: 'POST' });
+    if (res.ok) {
+      const idx = transactions.findIndex(t => t.id === id);
+      if (idx !== -1) transactions[idx].reviewStatus = 'needsReview';
+      reviewFilter = 'needsReview';
+      document.querySelectorAll('.filter-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.filter === 'needsReview');
+      });
+      renderReview();
+      refreshBadge();
+      showToast('Moved back to review queue');
+    } else {
+      showToast('Could not undo — try refreshing');
+    }
+  }
+});
+
+/* ─── Category management events ─── */
+document.getElementById('btn-add-cat').addEventListener('click', () => {
+  document.getElementById('add-cat-form').style.display = '';
+  document.getElementById('cat-name-input').focus();
+});
+document.getElementById('cat-cancel-btn').addEventListener('click', () => {
+  document.getElementById('add-cat-form').style.display = 'none';
+});
+document.getElementById('cat-save').addEventListener('click', async () => {
+  const name = document.getElementById('cat-name-input').value.trim();
+  const type = document.getElementById('cat-type-input').value;
+  if (!name) return;
+  const res = await fetch('/api/categories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, type }),
+  });
+  if (res.ok) {
+    const newCat = await res.json();
+    allCategories.push(newCat);
+    categories = allCategories.filter(c => c.isActive);
+    document.getElementById('cat-name-input').value = '';
+    document.getElementById('add-cat-form').style.display = 'none';
+    renderCategories();
+    showToast(`Category "${name}" added`);
+  } else {
+    const err = await res.json().catch(() => ({}));
+    alert('Error: ' + (err.error ?? 'Failed to save'));
+  }
+});
+
+document.getElementById('cats-list').addEventListener('click', async e => {
+  // Toggle active
+  if (e.target.classList.contains('cat-toggle-btn')) {
+    const id       = e.target.dataset.id;
+    const isActive = parseInt(e.target.dataset.active, 10) ? 0 : 1;
+    const res = await fetch(`/api/categories/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive }),
+    });
+    if (res.ok) {
+      const idx = allCategories.findIndex(c => String(c.id) === String(id));
+      if (idx !== -1) allCategories[idx].isActive = isActive;
+      categories = allCategories.filter(c => c.isActive);
+      renderCategories();
+    }
+  }
+
+  // Rename
+  if (e.target.classList.contains('cat-rename-btn')) {
+    const id   = e.target.dataset.id;
+    const name = e.target.dataset.name;
+    const row  = e.target.closest('.cat-mgmt-row');
+    const nameSpan = row.querySelector('.cat-display-name');
+    // Replace span with input
+    nameSpan.outerHTML = `<input class="cat-name-edit" id="rename-input-${id}" value="${esc(name)}" />`;
+    e.target.textContent = 'Save';
+    e.target.classList.remove('cat-rename-btn');
+    e.target.classList.add('cat-rename-save-btn');
+    document.getElementById(`rename-input-${id}`).focus();
+  }
+
+  // Save rename
+  if (e.target.classList.contains('cat-rename-save-btn')) {
+    const id    = e.target.dataset.id;
+    const input = document.getElementById(`rename-input-${id}`);
+    const name  = input?.value.trim();
+    if (!name) return;
+    const res = await fetch(`/api/categories/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    if (res.ok) {
+      const idx = allCategories.findIndex(c => String(c.id) === String(id));
+      if (idx !== -1) allCategories[idx].name = name;
+      categories = allCategories.filter(c => c.isActive);
+      renderCategories();
+      showToast('Category renamed');
+    } else {
+      const err = await res.json().catch(() => ({}));
+      alert('Error: ' + (err.error ?? 'Failed to rename'));
+    }
+  }
+});
+
+/* ─── LLM Auto-Categorize ─── */
+async function loadLLMStatus() {
+  const el  = document.getElementById('llm-status');
+  const btn = document.getElementById('btn-run-llm');
+  el.innerHTML = '<div class="empty">Checking…</div>';
+  btn.disabled = true;
+
+  const status = await fetch('/api/categorize/status').then(r => r.json()).catch(() => null);
+  if (!status) { el.innerHTML = '<div class="empty">Could not reach API.</div>'; return; }
+
+  const connColor  = status.connected ? '#276749' : '#c53030';
+  const connLabel  = status.connected ? '✓ Connected' : '✗ Not reachable';
+  const modelInfo  = status.availableModels.length
+    ? `Available models: ${status.availableModels.join(', ')}`
+    : 'No models listed';
+
+  el.innerHTML = `
+    <div style="display:flex;gap:1.5rem;flex-wrap:wrap;padding:.25rem 0">
+      <div>
+        <div class="stat-label">Endpoint</div>
+        <div style="font-size:.85rem;font-weight:500">${esc(status.url)}</div>
+      </div>
+      <div>
+        <div class="stat-label">Model</div>
+        <div style="font-size:.85rem;font-weight:500">${esc(status.model)}</div>
+      </div>
+      <div>
+        <div class="stat-label">Connection</div>
+        <div style="font-size:.85rem;font-weight:600;color:${connColor}">${connLabel}</div>
+        ${status.connected ? `<div style="font-size:.75rem;color:#888">${esc(modelInfo)}</div>` : ''}
+      </div>
+      <div>
+        <div class="stat-label">Ready to suggest</div>
+        <div style="font-size:.85rem;font-weight:600">${status.pendingCount} transactions</div>
+        <div style="font-size:.75rem;color:#888">${status.totalNeedsReview} total need review</div>
+      </div>
+    </div>
+    ${!status.connected ? `<div style="font-size:.8rem;color:#888;margin-top:.5rem;padding:.5rem;background:#f8f8f8;border-radius:4px">
+      To use a local LLM: install <strong>Ollama</strong> (ollama.ai), pull a model (<code>ollama pull llama3.2</code>), then run it.
+      Set <code>LOCAL_LLM_MODEL=your-model</code> in .env to change the model.
+    </div>` : ''}
+    <div id="llm-run-result" style="margin-top:.5rem"></div>`;
+
+  btn.disabled = !status.connected || status.pendingCount === 0;
+  btn.textContent = status.pendingCount > 0 ? `Run (${status.pendingCount})` : 'Run';
+}
+
+document.getElementById('btn-run-llm').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-run-llm');
+  const resultEl = document.getElementById('llm-run-result');
+  btn.disabled = true;
+  btn.textContent = 'Running…';
+  resultEl.innerHTML = '<span style="color:#888;font-size:.82rem">Sending merchants to LLM — this may take a minute…</span>';
+
+  const res = await fetch('/api/categorize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  const data = await res.json().catch(() => ({}));
+
+  if (res.ok) {
+    resultEl.innerHTML = `<span style="color:#276749;font-size:.82rem;font-weight:600">
+      ✓ ${data.message ?? `Suggested ${data.suggested} transactions`}
+    </span>`;
+    showToast(`LLM suggested ${data.suggested} categories`);
+    // Refresh transaction list so suggested categories appear pre-selected in Review.
+    const txns = await fetch('/api/transactions').then(r => r.json()).catch(() => null);
+    if (txns) transactions = txns;
+    // Reload status to update pending count.
+    loadLLMStatus();
+  } else {
+    resultEl.innerHTML = `<span style="color:#c53030;font-size:.82rem">Error: ${esc(data.error ?? 'unknown')}</span>`;
+    btn.disabled = false;
+    btn.textContent = 'Run';
+  }
+});
+
+/* ─── Filter buttons ─── */
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    reviewFilter = btn.dataset.filter;
+    renderReview();
+  });
+});
+
+/* ─── Obligation events ─── */
+document.getElementById('ob-repeat').addEventListener('change', function() {
+  const opts = document.getElementById('ob-repeat-opts');
+  opts.style.display = this.checked ? 'flex' : 'none';
+});
+document.getElementById('btn-add-ob').addEventListener('click', () => {
+  document.getElementById('add-ob-form').style.display = '';
+  document.getElementById('ob-name').focus();
+});
+document.getElementById('ob-cancel').addEventListener('click', () => {
+  document.getElementById('add-ob-form').style.display = 'none';
+  document.getElementById('ob-repeat').checked = false;
+  document.getElementById('ob-repeat-opts').style.display = 'none';
+});
+document.getElementById('ob-save').addEventListener('click', async () => {
+  const name    = document.getElementById('ob-name').value.trim();
+  const date    = document.getElementById('ob-date').value;
+  const amount  = parseFloat(document.getElementById('ob-amount').value) || 0;
+  const repeat  = document.getElementById('ob-repeat').checked;
+  const freq    = document.getElementById('ob-freq').value;
+  const count   = parseInt(document.getElementById('ob-count').value) || 1;
+  const cents   = Math.round(amount * 100);
+
+  if (!name || !date) return alert('Name and date are required.');
+
+  const intervalMonths = freq === 'monthly' ? 1 : freq === 'quarterly' ? 3 : 12;
+  const dates = repeat
+    ? Array.from({ length: count }, (_, i) => addMonths(date, i * intervalMonths))
+    : [date];
+
+  for (const d of dates) {
+    await fetch('/api/obligations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, date: d, typicalCents: cents }),
+    });
+  }
+
+  document.getElementById('ob-name').value    = '';
+  document.getElementById('ob-date').value    = '';
+  document.getElementById('ob-amount').value  = '';
+  document.getElementById('ob-repeat').checked = false;
+  document.getElementById('ob-repeat-opts').style.display = 'none';
+  document.getElementById('add-ob-form').style.display = 'none';
+  showToast(repeat ? `Created ${dates.length} occurrences` : 'Obligation saved');
+  renderObligations();
+});
+
+document.getElementById('fc-obligations').addEventListener('click', async e => {
+  if (!e.target.dataset.obId) return;
+  if (!confirm('Remove this obligation?')) return;
+  const res = await fetch(`/api/obligations/${e.target.dataset.obId}`, { method: 'DELETE' });
+  if (res.ok) renderObligations();
+});
+
+/* ─── Goal form ─── */
+document.getElementById('btn-add-goal').addEventListener('click', () => {
+  document.getElementById('add-goal-panel').style.display = '';
+  document.getElementById('add-debt-panel').style.display = 'none';
+  document.getElementById('goal-name').focus();
+});
+document.getElementById('goal-cancel').addEventListener('click', () => {
+  document.getElementById('add-goal-panel').style.display = 'none';
+});
+document.getElementById('goal-save').addEventListener('click', async () => {
+  const name     = document.getElementById('goal-name').value.trim();
+  const type     = document.getElementById('goal-type').value;
+  const target   = parseFloat(document.getElementById('goal-target').value) || null;
+  const current  = parseFloat(document.getElementById('goal-current').value) || 0;
+  const monthly  = parseFloat(document.getElementById('goal-monthly').value) || null;
+  const priority = parseInt(document.getElementById('goal-priority').value)  || 10;
+  if (!name) return alert('Goal name is required.');
+  const res = await fetch('/api/goals', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name, type, priority,
+      targetCents:        target  !== null ? Math.round(target  * 100) : null,
+      currentCents:       Math.round(current * 100),
+      monthlyTargetCents: monthly !== null ? Math.round(monthly * 100) : null,
+    }),
+  });
+  if (res.ok) {
+    document.getElementById('add-goal-panel').style.display = 'none';
+    ['goal-name','goal-target','goal-current','goal-monthly'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('goal-priority').value = '10';
+    showToast(`Goal "${name}" saved`);
+    loadGoals();
+  } else {
+    const err = await res.json().catch(() => ({}));
+    alert('Error: ' + (err.error ?? res.statusText));
+  }
+});
+
+/* ─── Debt form ─── */
+document.getElementById('btn-add-debt').addEventListener('click', () => {
+  document.getElementById('add-debt-panel').style.display = '';
+  document.getElementById('add-goal-panel').style.display = 'none';
+  document.getElementById('debt-name').focus();
+});
+document.getElementById('debt-cancel').addEventListener('click', () => {
+  document.getElementById('add-debt-panel').style.display = 'none';
+});
+document.getElementById('debt-save').addEventListener('click', async () => {
+  const name    = document.getElementById('debt-name').value.trim();
+  const balance = parseFloat(document.getElementById('debt-balance').value) || 0;
+  const apr     = parseFloat(document.getElementById('debt-apr').value)     || 0;
+  const minPmt  = parseFloat(document.getElementById('debt-min').value)     || 0;
+  if (!name) return alert('Debt name is required.');
+  const res = await fetch('/api/debts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      balanceCents:    Math.round(balance * 100),
+      aprBasisPoints:  Math.round(apr * 100),
+      minPaymentCents: Math.round(minPmt * 100),
+    }),
+  });
+  if (res.ok) {
+    document.getElementById('add-debt-panel').style.display = 'none';
+    ['debt-name','debt-balance','debt-apr','debt-min'].forEach(id => document.getElementById(id).value = '');
+    showToast(`Debt "${name}" saved`);
+    loadGoals();
+  } else {
+    const err = await res.json().catch(() => ({}));
+    alert('Error: ' + (err.error ?? res.statusText));
+  }
+});
+
+/* ─── Goal / Debt delete ─── */
+document.getElementById('waterfall-list').addEventListener('click', async e => {
+  const id = e.target.dataset.deleteGoal;
+  if (!id) return;
+  if (!confirm('Remove this goal?')) return;
+  const res = await fetch(`/api/goals/${id}`, { method: 'DELETE' });
+  if (res.ok) { showToast('Goal removed'); loadGoals(); }
+});
+document.getElementById('debts-list').addEventListener('click', async e => {
+  const id = e.target.dataset.deleteDebt;
+  if (!id) return;
+  if (!confirm('Remove this debt?')) return;
+  const res = await fetch(`/api/debts/${id}`, { method: 'DELETE' });
+  if (res.ok) { showToast('Debt removed'); loadGoals(); }
+});
+
+/* ─── What-if ─── */
+document.getElementById('wi-calc').addEventListener('click', async () => {
+  const amount = parseFloat(document.getElementById('wi-amount').value) || 0;
+  const goalId = parseInt(document.getElementById('wi-goal').value, 10);
+  if (!amount || !goalId) return;
+  const res = await fetch('/api/goals/whatif', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ goalId, newMonthlyTargetCents: Math.round(amount * 100) }),
+  });
+  if (res.ok) {
+    const wi = await res.json();
+    renderWhatIfResult(wi, goalsData?.waterfall?.allocations);
+  }
+});
+
+/* ─── Nav ─── */
+document.getElementById('nav-dashboard').addEventListener('click', () => {
+  switchView('dashboard'); loadDashboard();
+});
+document.getElementById('nav-forecast').addEventListener('click', () => {
+  switchView('forecast'); loadForecast();
+});
+document.getElementById('nav-goals').addEventListener('click', () => {
+  switchView('goals'); loadGoals();
+});
+document.getElementById('nav-review').addEventListener('click', () => {
+  switchView('review');
+  renderReview();
+});
+document.getElementById('nav-categories').addEventListener('click', () => {
+  switchView('categories');
+  loadCategories();
+  loadLLMStatus();
+});
+
+function switchView(name) {
+  ['dashboard', 'forecast', 'goals', 'review', 'categories'].forEach(v => {
+    document.getElementById('view-' + v).style.display = v === name ? '' : 'none';
+    document.getElementById('nav-'  + v).classList.toggle('active', v === name);
+  });
+}
+
+/* ─── Period nav ─── */
+document.getElementById('prev-period').addEventListener('click', () => {
+  if (dashMode === 'week') currentWeek = shiftWeek(currentWeek, -1);
+  else currentPeriod = shiftMonth(currentPeriod, -1);
+  loadDashboard();
+});
+document.getElementById('next-period').addEventListener('click', () => {
+  if (dashMode === 'week') currentWeek = shiftWeek(currentWeek, +1);
+  else currentPeriod = shiftMonth(currentPeriod, +1);
+  loadDashboard();
+});
+
+/* ─── Helpers ─── */
+function todayPeriod() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function todayMonday() {
+  const n   = new Date();
+  const day = n.getDay(); // 0=Sun
+  const diff = day === 0 ? -6 : 1 - day;
+  const mon = new Date(n.getFullYear(), n.getMonth(), n.getDate() + diff);
+  return `${mon.getFullYear()}-${String(mon.getMonth()+1).padStart(2,'0')}-${String(mon.getDate()).padStart(2,'0')}`;
+}
+
+function shiftMonth(ym, n) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function shiftWeek(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + n * 7));
+  return dt.toISOString().slice(0, 10);
+}
+
+function periodLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function weekLabel(mondayStr) {
+  const [y, m, d] = mondayStr.split('-').map(Number);
+  const mon = new Date(y, m - 1, d);
+  const sun = new Date(y, m - 1, d + 6);
+  const o = { month: 'short', day: 'numeric' };
+  return mon.toLocaleDateString('en-US', o) + ' – ' + sun.toLocaleDateString('en-US', { ...o, year: 'numeric' });
+}
+
+function weekShortLabel(start, end) {
+  const [sy, sm, sd] = start.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const s = new Date(sy, sm-1, sd);
+  const e = new Date(ey, em-1, ed);
+  const o = { month: 'short', day: 'numeric' };
+  return s.toLocaleDateString('en-US', o) + '–' + e.toLocaleDateString('en-US', o);
+}
+
+function addMonths(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1 + n, 1);
+  const daysInMonth = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+  const clampedDay  = Math.min(d, daysInMonth);
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(clampedDay).padStart(2,'0')}`;
+}
+
+function fmtAmt(cents) {
+  const neg = cents < 0;
+  const abs = Math.abs(cents);
+  const d   = Math.floor(abs / 100);
+  const c   = String(abs % 100).padStart(2, '0');
+  return (neg ? '-$' : '+$') + d.toLocaleString('en-US') + '.' + c;
+}
+
+function fmtDollarsAbs(cents) {
+  const abs = Math.abs(cents);
+  const d   = Math.floor(abs / 100);
+  const c   = String(abs % 100).padStart(2, '0');
+  return '$' + d.toLocaleString('en-US') + '.' + c;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showToast(msg, duration = 2500) {
+  const el = document.createElement('div');
+  el.className   = 'toast';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), duration);
+}
+
+/* ─── Account rename (delegated — no inline onclick) ─── */
+document.getElementById('acct-row').addEventListener('click', async e => {
+  // Start rename when clicking the trigger area
+  const trigger = e.target.closest('.acct-rename-trigger');
+  if (trigger) {
+    const card = trigger.closest('.acct-card');
+    const id   = card.dataset.acctId;
+    const name = card.dataset.acctName;
+    const bal  = card.querySelector('.acct-bal').outerHTML;
+    card.innerHTML = `
+      <div style="display:flex;gap:.3rem;align-items:center;margin-bottom:.35rem">
+        <input class="acct-rename-input form-input" data-id="${id}"
+          style="font-size:.78rem;padding:.2rem .4rem;flex:1;min-width:0"
+          value="${esc(name)}" />
+        <button class="btn-primary acct-rename-save" data-id="${id}" style="padding:.2rem .5rem;font-size:.75rem">✓</button>
+        <button class="btn-sec    acct-rename-cancel"               style="padding:.2rem .4rem;font-size:.75rem">✕</button>
+      </div>
+      ${bal}`;
+    card.querySelector('.acct-rename-input')?.focus();
+    return;
+  }
+
+  // Save rename
+  if (e.target.classList.contains('acct-rename-save')) {
+    const id    = e.target.dataset.id;
+    const input = e.target.closest('.acct-card')?.querySelector('.acct-rename-input');
+    if (!input) return;
+    await fetch(`/api/accounts/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: input.value.trim() }),
+    });
+    showToast('Account name saved');
+    loadDashboard();
+    return;
+  }
+
+  // Cancel rename
+  if (e.target.classList.contains('acct-rename-cancel')) {
+    loadDashboard();
+  }
+});
+
+function refreshBadge() {
+  fetch(`/api/dashboard?period=${currentPeriod}`).then(r => r.json()).then(d => {
+    const nr    = d.counts.needsReview;
+    const badge = document.getElementById('review-badge');
+    badge.textContent   = nr;
+    badge.style.display = nr > 0 ? '' : 'none';
+  });
+}
+
+init();
+</script>
+</body>
+</html>

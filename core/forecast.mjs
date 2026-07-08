@@ -1,0 +1,199 @@
+// Pure functions — no I/O, no DB access.
+
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + n));
+  return dt.toISOString().slice(0, 10);
+}
+
+function diffDays(a, b) {
+  const parse = s => { const [y,m,d] = s.split('-').map(Number); return Date.UTC(y, m-1, d); };
+  return Math.round((parse(b) - parse(a)) / 86400000);
+}
+
+function detectRecurring(transactions) {
+  const eligible = transactions.filter(
+    t => !t.isTransfer && !t.isCreditCardPayment && !t.isPending
+  );
+
+  const byMerchant = {};
+  for (const t of eligible) {
+    const key = t.normalizedMerchant || t.merchant || 'UNKNOWN';
+    if (!byMerchant[key]) byMerchant[key] = [];
+    byMerchant[key].push(t);
+  }
+
+  const recurring = [];
+
+  for (const [merchant, txns] of Object.entries(byMerchant)) {
+    if (txns.length < 2) continue;
+
+    const sorted = [...txns].sort((a, b) => a.postedDate.localeCompare(b.postedDate));
+
+    const intervals = [];
+    for (let i = 1; i < sorted.length; i++) {
+      intervals.push(diffDays(sorted[i-1].postedDate, sorted[i].postedDate));
+    }
+
+    const avgInterval = intervals.reduce((s, n) => s + n, 0) / intervals.length;
+
+    let frequency;
+    if      (avgInterval >= 6  && avgInterval <= 8)  frequency = 'weekly';
+    else if (avgInterval >= 12 && avgInterval <= 16) frequency = 'biweekly';
+    else if (avgInterval >= 25 && avgInterval <= 35) frequency = 'monthly';
+    else continue;
+
+    const consistent = intervals.every(i => Math.abs(i - avgInterval) <= 5);
+    if (!consistent) continue;
+
+    const amounts  = sorted.map(t => t.amountCents);
+    const avgAmt   = amounts.reduce((s, a) => s + a, 0) / amounts.length;
+    if (avgAmt === 0) continue;
+    const stable = amounts.every(a => Math.abs(a - avgAmt) / Math.abs(avgAmt) <= 0.20);
+    if (!stable) continue;
+
+    const lastDate    = sorted[sorted.length - 1].postedDate;
+    const intervalDays = Math.round(avgInterval);
+
+    recurring.push({
+      merchant,
+      categoryId:   sorted[sorted.length - 1].categoryId ?? null,
+      amountCents:  Math.round(avgAmt),
+      frequency,
+      intervalDays,
+      nextDate:     addDays(lastDate, intervalDays),
+      lastDate,
+      confidence:   txns.length >= 3 ? 'high' : 'medium',
+      occurrences:  txns.length,
+    });
+  }
+
+  return recurring;
+}
+
+function projectPaychecks(config, todayStr, horizonDays) {
+  const { anchorDate, amountCents, periodDays } = config;
+  const endDate  = addDays(todayStr, horizonDays);
+  const paychecks = [];
+
+  let date = anchorDate;
+  while (date <= todayStr) date = addDays(date, periodDays);
+
+  while (date <= endDate) {
+    paychecks.push({ date, amountCents, type: 'income', merchant: 'PAYCHECK' });
+    date = addDays(date, periodDays);
+  }
+
+  return paychecks;
+}
+
+function buildTimeline(recurringExpenses, projectedPaychecks, obligations, todayStr, horizonDays) {
+  const endDate = addDays(todayStr, horizonDays);
+  const events  = {};
+
+  function push(date, event) {
+    if (date > todayStr && date <= endDate) {
+      if (!events[date]) events[date] = [];
+      events[date].push(event);
+    }
+  }
+
+  for (const p of projectedPaychecks) {
+    push(p.date, { type: 'income', merchant: p.merchant, amountCents: p.amountCents, source: 'paycheck' });
+  }
+
+  for (const item of recurringExpenses) {
+    let date = item.nextDate;
+    while (date <= todayStr) date = addDays(date, item.intervalDays);
+    while (date <= endDate) {
+      push(date, { type: 'expense', merchant: item.merchant, amountCents: item.amountCents, source: 'recurring', categoryId: item.categoryId, frequency: item.frequency });
+      date = addDays(date, item.intervalDays);
+    }
+  }
+
+  for (const ob of (obligations ?? [])) {
+    const amt = ob.typicalCents ? -ob.typicalCents : 0;
+    push(ob.date, { type: 'obligation', merchant: ob.name, amountCents: amt, source: 'obligation', obligationId: ob.id });
+  }
+
+  return Object.entries(events)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, evts]) => ({
+      date,
+      events: evts,
+      netCents: evts.reduce((s, e) => s + e.amountCents, 0),
+    }));
+}
+
+function computeDiscretionary(projectedPaychecks, recurringExpenses, horizonDays) {
+  const months = horizonDays / 30.44;
+  const totalIncome  = projectedPaychecks.reduce((s, p) => s + p.amountCents, 0);
+  const totalExpense = recurringExpenses.reduce((s, e) => s + e.amountCents, 0);
+
+  const monthlyIncomeCents     = Math.round(totalIncome  / months);
+  const monthlyCommittedCents  = Math.round(totalExpense / months);
+
+  return {
+    monthlyIncomeCents,
+    monthlyCommittedCents,
+    monthlyDiscretionaryCents: monthlyIncomeCents + monthlyCommittedCents,
+  };
+}
+
+function findCrunchWindows(timeline, startingBalanceCents, bufferCents) {
+  let balance = startingBalanceCents;
+  const windows = [];
+  let current   = null;
+
+  for (const day of timeline) {
+    balance += day.netCents;
+    if (balance < bufferCents) {
+      if (!current) {
+        current = { startDate: day.date, lowestBalanceCents: balance };
+      } else if (balance < current.lowestBalanceCents) {
+        current.lowestBalanceCents = balance;
+      }
+    } else if (current) {
+      windows.push({ ...current, endDate: day.date, shortfallCents: bufferCents - current.lowestBalanceCents });
+      current = null;
+    }
+  }
+
+  if (current) {
+    windows.push({ ...current, endDate: null, shortfallCents: bufferCents - current.lowestBalanceCents });
+  }
+
+  return windows;
+}
+
+export function buildForecast({
+  transactions,
+  paycheckConfig,
+  obligations,
+  currentBalanceCents,
+  horizonDays = 90,
+  bufferCents = 100000,
+  todayDate,
+}) {
+  const allRecurring    = detectRecurring(transactions ?? []);
+  const recurringExpenses = allRecurring.filter(r => r.amountCents < 0);
+
+  const projectedPaychecks = projectPaychecks(paycheckConfig, todayDate, horizonDays);
+
+  const timeline = buildTimeline(recurringExpenses, projectedPaychecks, obligations ?? [], todayDate, horizonDays);
+
+  const discretionary = computeDiscretionary(projectedPaychecks, recurringExpenses, horizonDays);
+
+  const crunchWindows = findCrunchWindows(timeline, currentBalanceCents, bufferCents);
+
+  return {
+    todayDate,
+    horizonDays,
+    recurringItems:   allRecurring,
+    recurringExpenses,
+    projectedPaychecks,
+    timeline,
+    discretionary,
+    crunchWindows,
+  };
+}
