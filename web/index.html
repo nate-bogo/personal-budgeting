@@ -194,7 +194,11 @@ button.undo-btn:hover{background:#dee2e6}
   <h1>Finance Planner</h1>
   <nav class="header-nav">
     <button class="nav-btn active" id="nav-dashboard">Dashboard</button>
+    <button class="nav-btn" id="nav-commitments">Commitments</button>
+    <button class="nav-btn" id="nav-cashflow">Cash Flow</button>
     <button class="nav-btn" id="nav-forecast">Forecast</button>
+    <button class="nav-btn" id="nav-assets">Assets &amp; Liabilities</button>
+    <button class="nav-btn" id="nav-incexp">Income/Expenses</button>
     <button class="nav-btn" id="nav-goals">Goals</button>
     <button class="nav-btn" id="nav-review">
       Review <span class="nav-badge" id="review-badge" style="display:none">0</span>
@@ -273,31 +277,8 @@ button.undo-btn:hover{background:#dee2e6}
     <div id="fc-recurring"><div class="empty">Loading…</div></div>
   </div>
 
-  <div class="panel">
-    <div class="panel-hdr">
-      <span>Upcoming Obligations</span>
-      <button class="btn-sm" id="btn-add-ob">+ Add</button>
-    </div>
-    <div id="add-ob-form" style="display:none">
-      <div class="inline-form">
-        <input type="text"   id="ob-name"   placeholder="Name"       class="form-input" style="min-width:140px" />
-        <input type="date"   id="ob-date"   class="form-input" />
-        <input type="number" id="ob-amount" placeholder="Amount ($)" class="form-input" style="width:120px" step="1" min="0" />
-        <label class="make-rule-label"><input type="checkbox" id="ob-repeat" /> Repeat</label>
-        <div id="ob-repeat-opts" style="display:none;gap:.4rem;align-items:center">
-          <select id="ob-freq" class="form-input">
-            <option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option>
-            <option value="annually">Annually</option>
-          </select>
-          <input type="number" id="ob-count" value="12" min="1" max="60" class="form-input" style="width:60px" title="Number of occurrences" />
-          <span style="font-size:.8rem;color:#666">times</span>
-        </div>
-        <button class="btn-primary" id="ob-save">Save</button>
-        <button class="btn-sec"     id="ob-cancel">Cancel</button>
-      </div>
-    </div>
-    <div id="fc-obligations"><div class="empty">None in the next 90 days.</div></div>
+  <div style="padding:.6rem 1rem;font-size:.8rem;color:#888">
+    Manage recurring commitments and obligations in the <button class="btn-sm" onclick="document.getElementById('nav-commitments').click()" style="font-size:.78rem">Commitments</button> tab.
   </div>
 </div>
 
@@ -375,16 +356,21 @@ button.undo-btn:hover{background:#dee2e6}
 
 <!-- ── REVIEW VIEW ── -->
 <div id="view-review" style="display:none">
+  <div id="undo-bar" style="display:none;background:#e8f4fd;border:1px solid #bee3f8;border-radius:8px;padding:.5rem 1rem;margin-bottom:.75rem;align-items:center;gap:.75rem">
+    <span id="undo-bar-msg" style="font-size:.85rem;color:#2c5282;flex:1"></span>
+    <button id="btn-undo-last" class="btn-primary" style="font-size:.8rem;padding:.25rem .75rem">Undo Last</button>
+    <button id="btn-undo-dismiss" class="btn-sec" style="font-size:.8rem;padding:.25rem .6rem">✕</button>
+  </div>
   <div class="filter-bar">
     <button class="filter-btn active" data-filter="needsReview">Needs Review</button>
     <button class="filter-btn" data-filter="all">All</button>
     <button class="filter-btn" data-filter="approved">Approved</button>
   </div>
-  <div class="card" style="margin-bottom:.75rem">
+  <div class="card" style="margin-bottom:.75rem;overflow-x:auto">
     <table>
       <thead>
         <tr>
-          <th>Date</th><th>Merchant</th><th>Account</th>
+          <th>Date</th><th>Merchant</th><th>Description</th><th>Account</th>
           <th>Amount</th><th>Category</th><th>Status</th><th>Actions</th>
         </tr>
       </thead>
@@ -398,10 +384,22 @@ button.undo-btn:hover{background:#dee2e6}
 <!-- ── CATEGORIES VIEW ── -->
 <div id="view-categories" style="display:none">
 
+  <!-- Generate my categories panel -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Generate My Categories</span>
+      <button class="btn-sm" id="btn-gen-cats" disabled>Generate</button>
+    </div>
+    <div style="padding:.5rem 1rem .75rem;font-size:.82rem;color:#666">
+      Analyzes your transaction history and asks the AI to invent category names that fit <em>your</em> spending. Takes 1–2 min. You review and edit before anything is applied.
+    </div>
+    <div id="gen-cats-result" style="display:none"></div>
+  </div>
+
   <!-- Auto-Categorize panel -->
   <div class="panel">
     <div class="panel-hdr">
-      <span>Auto-Categorize with Local LLM</span>
+      <span>Assign Existing Categories with LLM</span>
       <button class="btn-sm" id="btn-run-llm" disabled>Run</button>
     </div>
     <div id="llm-status" style="padding:.75rem 1rem">
@@ -440,18 +438,179 @@ button.undo-btn:hover{background:#dee2e6}
 
 </div>
 
+<!-- ── COMMITMENTS VIEW ── -->
+<div id="view-commitments" style="display:none">
+  <div class="panel">
+    <div class="panel-hdr"><span>Detected Recurring Expenses</span><span style="font-size:.76rem;color:#888;font-weight:400">auto-detected from transaction history</span></div>
+    <div id="cm-recurring"><div class="empty">Loading…</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Obligations</span>
+      <button class="btn-sm" id="btn-add-ob">+ Add</button>
+    </div>
+    <div id="add-ob-form" style="display:none">
+      <div class="inline-form">
+        <input type="text"   id="ob-name"   placeholder="Name"       class="form-input" style="min-width:140px" />
+        <input type="date"   id="ob-date"   class="form-input" />
+        <input type="number" id="ob-amount" placeholder="Amount ($)" class="form-input" style="width:120px" step="1" min="0" />
+        <label class="make-rule-label"><input type="checkbox" id="ob-repeat" /> Repeat</label>
+        <div id="ob-repeat-opts" style="display:none;gap:.4rem;align-items:center">
+          <select id="ob-freq" class="form-input">
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="annually">Annually</option>
+          </select>
+          <input type="number" id="ob-count" value="12" min="1" max="60" class="form-input" style="width:60px" title="Occurrences" />
+          <span style="font-size:.8rem;color:#666">times</span>
+        </div>
+        <button class="btn-primary" id="ob-save">Save</button>
+        <button class="btn-sec"     id="ob-cancel">Cancel</button>
+      </div>
+    </div>
+    <div id="fc-obligations"><div class="empty">No obligations added.</div></div>
+  </div>
+</div>
+
+<!-- ── CASH FLOW VIEW ── -->
+<div id="view-cashflow" style="display:none">
+  <div class="stat-grid">
+    <div class="stat">
+      <div class="stat-label">Est. Paycheck</div>
+      <div class="stat-value pos" id="cf-paycheck">—</div>
+      <div class="stat-sub" style="color:#888;font-size:.7rem">avg from recent history</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Avg Period Spend</div>
+      <div class="stat-value neg" id="cf-avg-spend">—</div>
+      <div class="stat-sub" style="color:#888;font-size:.7rem">per pay period</div>
+    </div>
+    <div class="stat surplus" id="cf-room-card">
+      <div class="stat-label">Breathing Room</div>
+      <div class="stat-value" id="cf-room">—</div>
+      <div class="stat-sub" id="cf-room-sub">paycheck − avg spend</div>
+    </div>
+  </div>
+  <div id="cf-periods"></div>
+</div>
+
+<!-- ── ASSETS & LIABILITIES VIEW ── -->
+<div id="view-assets" style="display:none">
+  <div class="stat-grid">
+    <div class="stat">
+      <div class="stat-label">Total Assets</div>
+      <div class="stat-value pos" id="al-assets">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Total Liabilities</div>
+      <div class="stat-value neg" id="al-liabilities">—</div>
+    </div>
+    <div class="stat surplus" id="al-nw-card">
+      <div class="stat-label">Net Worth</div>
+      <div class="stat-value" id="al-nw">—</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Assets</span>
+      <button class="btn-sm" id="btn-add-asset">+ Add Asset</button>
+    </div>
+    <div id="add-asset-form" style="display:none">
+      <div class="inline-form">
+        <input type="text"   id="asset-name"    placeholder="Name (e.g. 401k, Pension)" class="form-input" style="min-width:160px" />
+        <select id="asset-type" class="form-input">
+          <option value="retirement">Retirement (401k/IRA)</option>
+          <option value="pension">Pension</option>
+          <option value="real_estate">Real Estate</option>
+          <option value="savings">Savings</option>
+          <option value="other">Other</option>
+        </select>
+        <input type="number" id="asset-balance" placeholder="Value ($)" class="form-input" style="width:120px" step="1" min="0" />
+        <button class="btn-primary" id="asset-save">Add</button>
+        <button class="btn-sec"     id="asset-cancel">Cancel</button>
+      </div>
+    </div>
+    <div class="ob-row ob-hdr" style="grid-template-columns:1fr 120px 80px 40px">
+      <span>Name</span><span>Value</span><span>Type</span><span></span>
+    </div>
+    <div id="assets-list"><div class="empty">No manual assets. Bank accounts appear automatically once connected.</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Liabilities</span>
+      <button class="btn-sm" id="btn-add-liability">+ Add Liability</button>
+    </div>
+    <div id="add-liability-form" style="display:none">
+      <div class="inline-form">
+        <input type="text"   id="liab-name"    placeholder="Name (e.g. Student Loan)" class="form-input" style="min-width:160px" />
+        <select id="liab-type" class="form-input">
+          <option value="loan">Loan</option>
+          <option value="mortgage">Mortgage</option>
+          <option value="other">Other</option>
+        </select>
+        <input type="number" id="liab-balance" placeholder="Balance ($)" class="form-input" style="width:120px" step="1" min="0" />
+        <button class="btn-primary" id="liab-save">Add</button>
+        <button class="btn-sec"     id="liab-cancel">Cancel</button>
+      </div>
+    </div>
+    <div class="ob-row ob-hdr" style="grid-template-columns:1fr 120px 80px 40px">
+      <span>Name</span><span>Balance</span><span>Type</span><span></span>
+    </div>
+    <div id="liabilities-list"><div class="empty">No manual liabilities. Credit cards and loans appear automatically once connected.</div></div>
+  </div>
+</div>
+
+<!-- ── INCOME/EXPENSES VIEW ── -->
+<div id="view-incexp" style="display:none">
+  <div class="period-nav">
+    <button class="arrow" id="ie-prev">‹</button>
+    <span id="ie-period-label"></span>
+    <button class="arrow" id="ie-next">›</button>
+  </div>
+  <div class="stat-grid">
+    <div class="stat">
+      <div class="stat-label">Income</div>
+      <div class="stat-value pos" id="ie-income">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Expenses</div>
+      <div class="stat-value neg" id="ie-expenses">—</div>
+    </div>
+    <div class="stat surplus" id="ie-net-card">
+      <div class="stat-label">Net</div>
+      <div class="stat-value" id="ie-net">—</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr"><span>Income</span></div>
+    <div id="ie-income-breakdown"><div class="empty">Loading…</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr"><span>Expenses by Category</span></div>
+    <div id="ie-expense-breakdown"><div class="empty">Loading…</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-hdr"><span>Monthly Trend</span></div>
+    <div id="ie-trend"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
 </main>
 
 <script>
 /* ─── State ─── */
 let currentPeriod = todayPeriod();
 let currentWeek   = todayMonday();
+let iePeriod      = todayPeriod();
 let dashMode      = 'month';
 let transactions  = [];
 let categories    = [];
 let allCategories = [];
 let reviewFilter  = 'needsReview';
 let goalsData     = null;
+let lastApproved  = null;  // { ids, categoryName } — for static undo bar
+let llmConnected  = false;
+let pendingGenCats = [];
 
 /* ─── Boot ─── */
 async function init() {
@@ -606,10 +765,9 @@ document.getElementById('toggle-week').addEventListener('click', () => {
 
 /* ─── Forecast ─── */
 async function loadForecast() {
-  document.getElementById('fc-timeline').innerHTML    = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-recurring').innerHTML   = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-obligations').innerHTML = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-alerts').innerHTML      = '';
+  document.getElementById('fc-timeline').innerHTML  = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-recurring').innerHTML = '<div class="empty">Loading…</div>';
+  document.getElementById('fc-alerts').innerHTML    = '';
 
   const data = await fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null);
   if (!data) { document.getElementById('fc-timeline').innerHTML = '<div class="empty">Error loading forecast.</div>'; return; }
@@ -683,14 +841,13 @@ function renderForecast(data) {
         </div>`).join('')}`;
   }
 
-  renderObligations();
 }
 
 async function renderObligations() {
-  const obs = await fetch('/api/obligations?withinDays=90').then(r => r.json()).catch(() => []);
+  const obs = await fetch('/api/obligations?withinDays=365').then(r => r.json()).catch(() => []);
   const el  = document.getElementById('fc-obligations');
   if (!obs.length) {
-    el.innerHTML = '<div class="empty">None in the next 90 days.</div>';
+    el.innerHTML = '<div class="empty">No obligations added. Use + Add above.</div>';
     return;
   }
   el.innerHTML = `
@@ -881,10 +1038,12 @@ function renderReview() {
          </div>`
       : `<button class="undo-btn" data-id="${t.id}">Undo</button>`;
 
+    const desc = t.rawDescription ?? '';
     return `<tr class="${isRev ? 'row-review' : ''}" data-id="${t.id}">
-      <td>${t.postedDate}</td>
+      <td style="white-space:nowrap">${t.postedDate}</td>
       <td>${esc(t.merchant || t.normalizedMerchant || '')}${extra}</td>
-      <td>${esc(t.accountName)}${t.lastFour ? ' ···' + t.lastFour : ''}</td>
+      <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#666;font-size:.78rem" title="${esc(desc)}">${esc(desc)}</td>
+      <td style="white-space:nowrap">${esc(t.accountName)}${t.lastFour ? ' ' + t.lastFour : ''}</td>
       <td class="amt ${amtCls}">${fmtAmt(t.amountCents)}</td>
       <td>${t.categoryName ? esc(t.categoryName) : '<span style="color:#aaa">—</span>'}</td>
       <td>${status}</td>
@@ -1007,25 +1166,13 @@ document.getElementById('txn-body').addEventListener('click', async e => {
       });
       renderReview();
       refreshBadge();
+      lastApproved = { ids: approvedIds, categoryName: catName };
       const msg = approvedIds.length > 1
         ? `Approved ${approvedIds.length} as "${catName}"`
         : `Approved as "${catName}"`;
-      showToast(msg, {
-        duration: 6000,
-        actionLabel: 'Undo',
-        onAction: async () => {
-          for (const aid of approvedIds) {
-            await fetch(`/api/review/${aid}/undo`, { method: 'POST' });
-            const idx = transactions.findIndex(t => t.id === aid);
-            if (idx !== -1) transactions[idx].reviewStatus = 'needsReview';
-          }
-          reviewFilter = 'needsReview';
-          document.querySelectorAll('.filter-btn').forEach(b =>
-            b.classList.toggle('active', b.dataset.filter === 'needsReview'));
-          renderReview(); refreshBadge();
-          showToast('Moved back to review queue');
-        },
-      });
+      document.getElementById('undo-bar-msg').textContent = msg;
+      document.getElementById('undo-bar').style.display = 'flex';
+      showToast(msg);
     } else {
       const err = await res.json().catch(() => ({}));
       showToast('Error: ' + (err.error ?? res.statusText));
@@ -1202,6 +1349,8 @@ async function loadLLMStatus() {
 
   btn.disabled = !status.connected || status.pendingCount === 0;
   btn.textContent = status.pendingCount > 0 ? `Run (${status.pendingCount})` : 'Run';
+  llmConnected = status.connected;
+  document.getElementById('btn-gen-cats').disabled = !status.connected;
 }
 
 document.getElementById('btn-run-llm').addEventListener('click', async () => {
@@ -1464,28 +1613,418 @@ document.getElementById('wi-calc').addEventListener('click', async () => {
   }
 });
 
+/* ─── Undo bar ─── */
+document.getElementById('btn-undo-last').addEventListener('click', async () => {
+  if (!lastApproved) return;
+  const { ids } = lastApproved;
+  for (const aid of ids) {
+    await fetch(`/api/review/${aid}/undo`, { method: 'POST' });
+    const idx = transactions.findIndex(t => t.id === aid);
+    if (idx !== -1) transactions[idx].reviewStatus = 'needsReview';
+  }
+  lastApproved = null;
+  document.getElementById('undo-bar').style.display = 'none';
+  reviewFilter = 'needsReview';
+  document.querySelectorAll('.filter-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.filter === 'needsReview'));
+  renderReview(); refreshBadge();
+  showToast('Moved back to review queue');
+});
+document.getElementById('btn-undo-dismiss').addEventListener('click', () => {
+  lastApproved = null;
+  document.getElementById('undo-bar').style.display = 'none';
+});
+
+/* ─── Commitments ─── */
+async function loadCommitments() {
+  document.getElementById('cm-recurring').innerHTML = '<div class="empty">Loading…</div>';
+  const [fcData] = await Promise.all([
+    fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null),
+  ]);
+  const recurring = fcData?.recurringExpenses ?? [];
+  const recEl = document.getElementById('cm-recurring');
+  if (!recurring.length) {
+    recEl.innerHTML = '<div class="empty">No recurring expenses detected — need 2+ months of history.</div>';
+  } else {
+    recEl.innerHTML = `
+      <div class="rec-row rec-hdr">
+        <span>Merchant</span><span>Frequency</span><span>Next Due</span><span>Avg Amount</span><span>Confidence</span>
+      </div>
+      ${[...recurring].sort((a,b) => a.amountCents - b.amountCents).map(r => `
+        <div class="rec-row">
+          <span>${esc(r.merchant)}</span>
+          <span>${r.frequency}</span>
+          <span>${r.nextDate}</span>
+          <span class="neg">${fmtAmt(r.amountCents)}</span>
+          <span style="color:${r.confidence === 'high' ? '#276749' : '#b7791f'}">${r.confidence}</span>
+        </div>`).join('')}`;
+  }
+  renderObligations();
+}
+
+/* ─── Cash Flow ─── */
+async function loadCashFlow() {
+  document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">Loading…</div></div>';
+  const data = await fetch('/api/cashflow?periods=8').then(r => r.json()).catch(() => null);
+  if (!data) {
+    document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">Error loading cash flow.</div></div>';
+    return;
+  }
+  const { periods, paycheckCents } = data;
+  document.getElementById('cf-paycheck').textContent = paycheckCents ? fmtAmt(paycheckCents) : '—';
+
+  const past = periods.filter(p => p.actual && p.actual.txnCount > 0);
+  const avgSpend = past.length
+    ? past.reduce((s, p) => s + Math.abs(p.actual.expenseCents), 0) / past.length
+    : 0;
+  document.getElementById('cf-avg-spend').textContent = avgSpend ? fmtAmt(-avgSpend) : '—';
+
+  const room = paycheckCents && avgSpend ? paycheckCents - avgSpend : null;
+  document.getElementById('cf-room').textContent = room !== null ? fmtAmt(room) : '—';
+  document.getElementById('cf-room').className = 'stat-value ' + (room === null ? '' : room >= 0 ? 'pos' : 'neg');
+  document.getElementById('cf-room-card').className = 'stat surplus' + (room !== null && room < 0 ? ' deficit' : '');
+
+  if (!periods.length) {
+    document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">No pay periods found.</div></div>';
+    return;
+  }
+
+  document.getElementById('cf-periods').innerHTML = periods.map(p => {
+    const isFuture = p.isFuture;
+    const net = p.actual ? p.actual.netCents : p.projectedNetCents;
+    const netCls = net !== null ? (net >= 0 ? 'pos' : 'neg') : '';
+    return `<div class="panel" style="margin-bottom:.6rem">
+      <div class="panel-hdr" style="background:${isFuture ? '#f5f8ff' : '#fafafa'}">
+        <span><strong>${p.periodStart}</strong> → <strong>${p.periodEnd}</strong></span>
+        <span class="badge ${isFuture ? 'obligation-tag' : 'approved'}" style="margin-left:auto">${isFuture ? 'Projected' : 'Actual'}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;padding:.75rem 1rem">
+        <div>
+          <div class="stat-label">Paycheck</div>
+          <div class="pos" style="font-size:1rem;font-weight:600">${p.paycheckCents ? fmtAmt(p.paycheckCents) : '—'}</div>
+        </div>
+        <div>
+          <div class="stat-label">${isFuture ? 'Obligations' : 'Actual Spend'}</div>
+          <div class="neg" style="font-size:1rem;font-weight:600">
+            ${isFuture
+              ? (p.obligationTotalCents ? fmtAmt(-p.obligationTotalCents) : '—')
+              : fmtAmt(p.actual.expenseCents)}
+          </div>
+          ${isFuture && p.obligations.length
+            ? `<div style="font-size:.72rem;color:#888;margin-top:.15rem">${p.obligations.map(o => esc(o.name)).join(', ')}</div>`
+            : ''}
+        </div>
+        <div>
+          <div class="stat-label">Net</div>
+          <div class="${netCls}" style="font-size:1rem;font-weight:600">${net !== null ? fmtAmt(net) : '—'}</div>
+          ${p.actual ? `<div style="font-size:.72rem;color:#888;margin-top:.15rem">${p.actual.txnCount} transactions</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ─── Assets & Liabilities ─── */
+async function loadAssets() {
+  const data = await fetch('/api/assets').then(r => r.json()).catch(() => null);
+  if (!data) return;
+  document.getElementById('al-assets').textContent      = fmtDollarsAbs(data.totalAssetsCents);
+  document.getElementById('al-liabilities').textContent = fmtDollarsAbs(data.totalLiabilitiesCents);
+  document.getElementById('al-nw').textContent          = fmtAmt(data.netWorthCents);
+  document.getElementById('al-nw').className = 'stat-value ' + (data.netWorthCents >= 0 ? 'pos' : 'neg');
+  document.getElementById('al-nw-card').className = 'stat surplus' + (data.netWorthCents < 0 ? ' deficit' : '');
+
+  const LIAB_TYPES = new Set(['credit', 'loan', 'mortgage', 'creditCard']);
+  const renderRow = (a, isManual) => `
+    <div class="ob-row" style="grid-template-columns:1fr 120px 80px 40px">
+      <span>${esc(a.name)}${a.lastFour ? ` <span style="font-size:.7rem;color:#aaa">${a.lastFour}</span>` : ''}</span>
+      <span class="${isManual && a.isLiability ? 'neg' : 'pos'}">${fmtDollarsAbs(isManual ? a.balanceCents : Math.abs(a.lastKnownBalanceCents ?? 0))}</span>
+      <span style="font-size:.75rem;color:#888">${esc(isManual ? (a.assetType ?? '') : (a.accountType ?? ''))}</span>
+      <span>${isManual ? `<button class="btn-danger" data-delete-asset="${a.id}" style="font-size:.72rem">✕</button>` : ''}</span>
+    </div>`;
+
+  const assetsEl = document.getElementById('assets-list');
+  const allA = [...data.bankAssets.map(a => ({...a, _manual:false})), ...data.manualAssets.map(a => ({...a, _manual:true}))];
+  assetsEl.innerHTML = allA.length ? allA.map(a => renderRow(a, a._manual)).join('') : '<div class="empty">No assets yet.</div>';
+
+  const liabEl = document.getElementById('liabilities-list');
+  const allL = [...data.bankLiabilities.map(a => ({...a, _manual:false})), ...data.manualLiabilities.map(a => ({...a, _manual:true}))];
+  liabEl.innerHTML = allL.length ? allL.map(a => renderRow(a, a._manual)).join('') : '<div class="empty">No liabilities yet.</div>';
+}
+
+document.getElementById('btn-add-asset').addEventListener('click', () => {
+  document.getElementById('add-asset-form').style.display = '';
+  document.getElementById('asset-name').focus();
+});
+document.getElementById('asset-cancel').addEventListener('click', () => {
+  document.getElementById('add-asset-form').style.display = 'none';
+});
+document.getElementById('asset-save').addEventListener('click', async () => {
+  const name    = document.getElementById('asset-name').value.trim();
+  const type    = document.getElementById('asset-type').value;
+  const balance = parseFloat(document.getElementById('asset-balance').value) || 0;
+  if (!name) return alert('Name required.');
+  const res = await fetch('/api/assets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, assetType: type, balanceCents: Math.round(balance * 100), isLiability: 0 }),
+  });
+  if (res.ok) {
+    document.getElementById('add-asset-form').style.display = 'none';
+    ['asset-name', 'asset-balance'].forEach(id => document.getElementById(id).value = '');
+    showToast(`${name} added`);
+    loadAssets();
+  }
+});
+
+document.getElementById('btn-add-liability').addEventListener('click', () => {
+  document.getElementById('add-liability-form').style.display = '';
+  document.getElementById('liab-name').focus();
+});
+document.getElementById('liab-cancel').addEventListener('click', () => {
+  document.getElementById('add-liability-form').style.display = 'none';
+});
+document.getElementById('liab-save').addEventListener('click', async () => {
+  const name    = document.getElementById('liab-name').value.trim();
+  const type    = document.getElementById('liab-type').value;
+  const balance = parseFloat(document.getElementById('liab-balance').value) || 0;
+  if (!name) return alert('Name required.');
+  const res = await fetch('/api/assets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, assetType: type, balanceCents: Math.round(balance * 100), isLiability: 1 }),
+  });
+  if (res.ok) {
+    document.getElementById('add-liability-form').style.display = 'none';
+    ['liab-name', 'liab-balance'].forEach(id => document.getElementById(id).value = '');
+    showToast(`${name} added`);
+    loadAssets();
+  }
+});
+
+document.getElementById('assets-list').addEventListener('click', async e => {
+  const id = e.target.dataset.deleteAsset;
+  if (!id) return;
+  if (!confirm('Remove this entry?')) return;
+  const res = await fetch(`/api/assets/${id}`, { method: 'DELETE' });
+  if (res.ok) { showToast('Removed'); loadAssets(); }
+});
+document.getElementById('liabilities-list').addEventListener('click', async e => {
+  const id = e.target.dataset.deleteAsset;
+  if (!id) return;
+  if (!confirm('Remove this entry?')) return;
+  const res = await fetch(`/api/assets/${id}`, { method: 'DELETE' });
+  if (res.ok) { showToast('Removed'); loadAssets(); }
+});
+
+/* ─── Income/Expenses ─── */
+async function loadIncomeExpenses() {
+  document.getElementById('ie-period-label').textContent = periodLabel(iePeriod);
+  const data = await fetch(`/api/dashboard?period=${iePeriod}`).then(r => r.json()).catch(() => null);
+  if (!data) return;
+
+  const net = data.incomeCents + data.expenseCents;
+  document.getElementById('ie-income').textContent   = fmtAmt(data.incomeCents);
+  document.getElementById('ie-expenses').textContent = fmtAmt(data.expenseCents);
+  document.getElementById('ie-net').textContent      = fmtAmt(net);
+  document.getElementById('ie-net').className        = 'stat-value ' + (net >= 0 ? 'pos' : 'neg');
+  document.getElementById('ie-net-card').className   = 'stat surplus' + (net < 0 ? ' deficit' : '');
+
+  const bd       = data.categoryBreakdown;
+  const incomes  = bd.filter(r => r.categoryType === 'income').sort((a, b) => b.totalCents - a.totalCents);
+  const expenses = bd.filter(r => r.categoryType === 'expense').sort((a, b) => a.totalCents - b.totalCents);
+  const totalAbs = Math.abs(data.expenseCents) || 1;
+
+  document.getElementById('ie-income-breakdown').innerHTML = incomes.length
+    ? incomes.map(r => `<div class="cat-row">
+        <span class="cat-name">${esc(r.categoryName)}</span>
+        <div class="cat-bar-wrap"><div class="cat-bar income-bar" style="width:100%"></div></div>
+        <span class="cat-pct"></span>
+        <span class="cat-amt pos">${fmtAmt(r.totalCents)}</span>
+      </div>`).join('')
+    : '<div class="empty">No income recorded this period.</div>';
+
+  document.getElementById('ie-expense-breakdown').innerHTML = expenses.length
+    ? expenses.map(r => {
+        const pct = +(Math.abs(r.totalCents) / totalAbs * 100).toFixed(1);
+        return `<div class="cat-row">
+          <span class="cat-name">${esc(r.categoryName)}</span>
+          <div class="cat-bar-wrap"><div class="cat-bar" style="width:${pct}%"></div></div>
+          <span class="cat-pct">${pct}%</span>
+          <span class="cat-amt neg">${fmtAmt(r.totalCents)}</span>
+        </div>`;
+      }).join('')
+    : '<div class="empty">No categorized expenses this period.</div>';
+
+  const trend = data.trend ?? [];
+  document.getElementById('ie-trend').innerHTML = trend.length
+    ? `<table class="trend-tbl"><thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th></tr></thead><tbody>${
+        trend.map(r => {
+          const s = r.incomeCents + r.expenseCents;
+          return `<tr class="${r.month === iePeriod ? 'cur' : ''}">
+            <td>${periodLabel(r.month)}</td>
+            <td class="pos">${fmtAmt(r.incomeCents)}</td>
+            <td class="neg">${fmtAmt(r.expenseCents)}</td>
+            <td class="${s >= 0 ? 'pos' : 'neg'}">${fmtAmt(s)}</td>
+          </tr>`;
+        }).join('')
+      }</tbody></table>`
+    : '<div class="empty">No trend data yet.</div>';
+}
+
+document.getElementById('ie-prev').addEventListener('click', () => {
+  iePeriod = shiftMonth(iePeriod, -1); loadIncomeExpenses();
+});
+document.getElementById('ie-next').addEventListener('click', () => {
+  iePeriod = shiftMonth(iePeriod, +1); loadIncomeExpenses();
+});
+
+/* ─── Generate My Categories ─── */
+document.getElementById('btn-gen-cats').addEventListener('click', async () => {
+  const confirmed = confirm(
+    'The AI will analyze your transaction history and suggest personalized category names.\n\n' +
+    'This takes 1–2 minutes. Nothing changes until YOU approve the results.\n\nContinue?'
+  );
+  if (!confirmed) return;
+
+  const btn      = document.getElementById('btn-gen-cats');
+  const resultEl = document.getElementById('gen-cats-result');
+  btn.disabled   = true;
+  btn.textContent = 'Analyzing…';
+  resultEl.style.display = '';
+  resultEl.innerHTML = '<div style="padding:.75rem 1rem;color:#888;font-size:.82rem">Sending your merchant history to the AI — this may take 1–2 minutes…</div>';
+
+  const res = await fetch('/api/categorize/generate-categories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  }).catch(() => null);
+
+  btn.disabled    = false;
+  btn.textContent = 'Generate';
+
+  if (!res?.ok) {
+    const err = res ? await res.json().catch(() => ({})) : {};
+    resultEl.innerHTML = `<div style="padding:.75rem 1rem;color:#c53030;font-size:.82rem">Error: ${esc(err.error ?? 'LLM request failed. Is Ollama running?')}</div>`;
+    return;
+  }
+
+  const data = await res.json();
+  if (!data.categories?.length) {
+    resultEl.innerHTML = '<div style="padding:.75rem 1rem;color:#888">No categories generated. Try adding more transactions first.</div>';
+    return;
+  }
+  renderGeneratedCategories(data.categories);
+});
+
+function renderGeneratedCategories(cats) {
+  pendingGenCats = cats.map(c => ({ ...c, enabled: true }));
+  const resultEl = document.getElementById('gen-cats-result');
+
+  resultEl.innerHTML = `
+    <div style="padding:.75rem 1rem;border-top:1px solid #f0f0f0">
+      <div style="font-size:.85rem;font-weight:600;margin-bottom:.5rem">
+        Review suggested categories — edit names, uncheck to skip:
+      </div>
+      <div id="gen-cats-list">${
+        pendingGenCats.map((c, i) => `
+          <div style="display:flex;align-items:flex-start;gap:.5rem;padding:.4rem 0;border-bottom:1px solid #f8f8f8">
+            <input type="checkbox" class="gen-cat-check" data-idx="${i}" checked style="margin-top:.25rem" />
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;gap:.4rem;align-items:center;margin-bottom:.2rem;flex-wrap:wrap">
+                <input type="text" class="gen-cat-name form-input" data-idx="${i}" value="${esc(c.name)}"
+                  style="font-size:.82rem;font-weight:600;width:160px" />
+                <span class="badge ${c.type === 'income' ? 'income-tag' : 'expense-tag'}">${c.type}</span>
+              </div>
+              <div style="font-size:.73rem;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                ${(c.merchants ?? []).slice(0, 6).map(m => esc(m)).join(', ')}${(c.merchants ?? []).length > 6 ? ' +' + (c.merchants.length - 6) + ' more' : ''}
+              </div>
+            </div>
+          </div>`).join('')
+      }</div>
+      <div style="margin-top:.75rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+        <button class="btn-primary" id="btn-apply-gen-cats">Apply Selected</button>
+        <button class="btn-sec"     id="btn-discard-gen-cats">Discard</button>
+        <span style="font-size:.78rem;color:#888">Creates categories &amp; assigns matching transactions.</span>
+      </div>
+    </div>`;
+
+  document.getElementById('gen-cats-list').addEventListener('change', e => {
+    const idx = parseInt(e.target.dataset.idx ?? '-1', 10);
+    if (idx < 0) return;
+    if (e.target.classList.contains('gen-cat-name'))  pendingGenCats[idx].name    = e.target.value;
+    if (e.target.classList.contains('gen-cat-check')) pendingGenCats[idx].enabled = e.target.checked;
+  });
+  document.getElementById('gen-cats-list').addEventListener('input', e => {
+    const idx = parseInt(e.target.dataset.idx ?? '-1', 10);
+    if (idx >= 0 && e.target.classList.contains('gen-cat-name')) pendingGenCats[idx].name = e.target.value;
+  });
+
+  document.getElementById('btn-apply-gen-cats').addEventListener('click', async () => {
+    const toApply = pendingGenCats.filter(c => c.enabled && c.name?.trim());
+    if (!toApply.length) return alert('No categories selected.');
+    const applyBtn = document.getElementById('btn-apply-gen-cats');
+    applyBtn.disabled = true; applyBtn.textContent = 'Applying…';
+    const res = await fetch('/api/categorize/apply-generated', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ categories: toApply }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      resultEl.innerHTML = `<div style="padding:.75rem 1rem;color:#276749;font-size:.82rem;font-weight:600">
+        ✓ Created ${d.created} categories, assigned ${d.assigned} transactions.
+        ${d.errors.length ? `<div style="color:#c53030;font-weight:400;margin-top:.3rem">${d.errors.join('; ')}</div>` : ''}
+      </div>`;
+      showToast(`Created ${d.created} categories, ${d.assigned} transactions assigned`);
+      allCategories = await fetch('/api/categories?all=1').then(r => r.json()).catch(() => []);
+      categories    = allCategories.filter(c => c.isActive);
+      transactions  = await fetch('/api/transactions').then(r => r.json()).catch(() => transactions);
+      renderCategories();
+    } else {
+      applyBtn.disabled = false; applyBtn.textContent = 'Apply Selected';
+      const err = await res.json().catch(() => ({}));
+      alert('Error: ' + (err.error ?? 'Apply failed'));
+    }
+  });
+
+  document.getElementById('btn-discard-gen-cats').addEventListener('click', () => {
+    pendingGenCats = [];
+    resultEl.innerHTML = ''; resultEl.style.display = 'none';
+  });
+}
+
 /* ─── Nav ─── */
 document.getElementById('nav-dashboard').addEventListener('click', () => {
   switchView('dashboard'); loadDashboard();
 });
+document.getElementById('nav-commitments').addEventListener('click', () => {
+  switchView('commitments'); loadCommitments();
+});
+document.getElementById('nav-cashflow').addEventListener('click', () => {
+  switchView('cashflow'); loadCashFlow();
+});
 document.getElementById('nav-forecast').addEventListener('click', () => {
   switchView('forecast'); loadForecast();
+});
+document.getElementById('nav-assets').addEventListener('click', () => {
+  switchView('assets'); loadAssets();
+});
+document.getElementById('nav-incexp').addEventListener('click', () => {
+  switchView('incexp'); loadIncomeExpenses();
 });
 document.getElementById('nav-goals').addEventListener('click', () => {
   switchView('goals'); loadGoals();
 });
 document.getElementById('nav-review').addEventListener('click', () => {
-  switchView('review');
-  renderReview();
+  switchView('review'); renderReview();
 });
 document.getElementById('nav-categories').addEventListener('click', () => {
-  switchView('categories');
-  loadCategories();
-  loadLLMStatus();
+  switchView('categories'); loadCategories(); loadLLMStatus();
 });
 
 function switchView(name) {
-  ['dashboard', 'forecast', 'goals', 'review', 'categories'].forEach(v => {
+  ['dashboard','commitments','cashflow','forecast','assets','incexp','goals','review','categories'].forEach(v => {
     document.getElementById('view-' + v).style.display = v === name ? '' : 'none';
     document.getElementById('nav-'  + v).classList.toggle('active', v === name);
   });

@@ -169,6 +169,132 @@ Return format: {"merchant name": "Category Name", ...}`;
   });
 });
 
+// POST /api/categorize/generate-categories
+// Analyzes actual merchants and asks the LLM to invent personalized category names.
+// Returns proposed categories for user review — nothing is written to the DB yet.
+router.post('/categorize/generate-categories', async (req, res) => {
+  const merchants = db.prepare(`
+    SELECT
+      COALESCE(normalizedMerchant, merchant) AS merchant,
+      COUNT(*) AS txnCount,
+      AVG(amountCents) AS avgAmt
+    FROM transactions
+    WHERE isTransfer=0 AND isCreditCardPayment=0
+      AND COALESCE(normalizedMerchant, merchant) IS NOT NULL
+    GROUP BY COALESCE(normalizedMerchant, merchant)
+    ORDER BY txnCount DESC
+    LIMIT 100
+  `).all();
+
+  if (!merchants.length) {
+    return res.json({ categories: [], message: 'No transaction data found' });
+  }
+
+  const lines = merchants.map(m =>
+    `${m.merchant} (${m.txnCount} txns, ${m.avgAmt < 0 ? 'expense' : 'income'})`
+  ).join('\n');
+
+  const prompt = `You are a personal finance expert. Analyze these merchants from someone's real transaction history and create a minimal, practical set of budget categories that fits THEIR specific lifestyle.
+
+Merchants (sorted by frequency):
+${lines}
+
+Create 8-15 category names that:
+1. Cover their ACTUAL spending patterns (not generic categories)
+2. Are specific enough to be meaningful (e.g. "Takeout & Delivery" not just "Food")
+3. Include 1-2 income categories if you see income-type merchants
+4. Skip categories for things they clearly don't spend on
+
+For each category, list which merchants belong in it.
+
+Return ONLY valid JSON:
+{
+  "categories": [
+    { "name": "Category Name", "type": "expense", "merchants": ["merchant1", "merchant2"] }
+  ]
+}
+Types must be "expense", "income", or "transfer".`;
+
+  try {
+    const llmRes = await fetch(`${LLM_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
+      }),
+      signal: AbortSignal.timeout(120_000),
+    });
+
+    if (!llmRes.ok) {
+      const errText = await llmRes.text();
+      return res.status(502).json({ error: `LLM error: ${errText.slice(0, 200)}` });
+    }
+
+    const body    = await llmRes.json();
+    const content = body.choices?.[0]?.message?.content ?? '';
+    const parsed  = extractJSON(content);
+
+    if (!parsed?.categories) {
+      return res.status(502).json({ error: 'LLM returned unexpected format' });
+    }
+
+    res.json(parsed);
+  } catch (err) {
+    res.status(502).json({ error: `LLM request failed: ${err.message}` });
+  }
+});
+
+// POST /api/categorize/apply-generated
+// Applies user-confirmed categories: creates them + assigns matching transactions.
+router.post('/categorize/apply-generated', (req, res) => {
+  const { categories } = req.body;
+  if (!Array.isArray(categories) || !categories.length) {
+    return res.status(400).json({ error: 'categories array required' });
+  }
+
+  const results = { created: 0, assigned: 0, skipped: 0, errors: [] };
+
+  db.transaction(() => {
+    for (const cat of categories) {
+      const { name, type, merchants = [] } = cat;
+      if (!name?.trim() || !['expense', 'income', 'transfer'].includes(type)) {
+        results.skipped++;
+        continue;
+      }
+
+      let catId;
+      try {
+        const existing = db.prepare('SELECT id FROM categories WHERE name=?').get(name.trim());
+        if (existing) {
+          catId = existing.id;
+        } else {
+          const r = db.prepare('INSERT INTO categories (name, type) VALUES (?, ?)').run(name.trim(), type);
+          catId = r.lastInsertRowid;
+          results.created++;
+        }
+      } catch (err) {
+        results.errors.push(`"${name}": ${err.message}`);
+        continue;
+      }
+
+      for (const merchant of merchants) {
+        const info = db.prepare(`
+          UPDATE transactions
+          SET categoryId=?, updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE COALESCE(normalizedMerchant, merchant)=?
+            AND categoryId IS NULL
+        `).run(catId, merchant);
+        results.assigned += info.changes;
+      }
+    }
+  })();
+
+  res.json({ ok: true, ...results });
+});
+
 // POST /api/recategorize — re-runs all active rules against uncategorized transactions.
 // Safe to call repeatedly; only touches transactions where categoryId IS NULL.
 router.post('/recategorize', (req, res) => {
