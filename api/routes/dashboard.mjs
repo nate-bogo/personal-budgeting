@@ -159,7 +159,7 @@ function getCounts() {
 function getAccounts() {
   return db.prepare(`
     SELECT id, COALESCE(nickname, name) AS name, accountType, lastFour, lastKnownBalanceCents
-    FROM accounts ORDER BY accountType, COALESCE(nickname, name)
+    FROM accounts WHERE isHidden=0 ORDER BY accountType, COALESCE(nickname, name)
   `).all();
 }
 

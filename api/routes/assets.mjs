@@ -14,9 +14,8 @@ router.get('/assets', (req, res) => {
     'SELECT id, name, assetType, balanceCents, isLiability, notes, updatedAt FROM manual_assets ORDER BY isLiability, name'
   ).all();
 
-  const LIAB_TYPES = new Set(['credit', 'loan', 'mortgage', 'creditCard']);
-  const bankAssets      = bankAccounts.filter(a => !LIAB_TYPES.has(a.accountType));
-  const bankLiabilities = bankAccounts.filter(a =>  LIAB_TYPES.has(a.accountType));
+  const bankAssets      = bankAccounts.filter(a => a.accountType === 'asset');
+  const bankLiabilities = bankAccounts.filter(a => a.accountType === 'liability');
   const manualAssetList = manualAssets.filter(a => !a.isLiability);
   const manualLiabList  = manualAssets.filter(a =>  a.isLiability);
 

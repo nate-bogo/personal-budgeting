@@ -12,7 +12,21 @@
       "Bash(git -C \"C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\" remote -v)",
       "Bash(git -C \"C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\" status)",
       "Bash(gh --version)",
-      "Bash(git --version)"
+      "Bash(git --version)",
+      "Bash(git -C \"C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\" branch)",
+      "Bash(git -C \"C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\" log --oneline -3)",
+      "Bash(git *)",
+      "Bash(node -e ' *)",
+      "PowerShell(Invoke-RestMethod -Uri \"http://127.0.0.1:$\\(Get-Content 'C:\\\\Users\\\\Nate Bogo\\\\Desktop\\\\Finance Analysis Project\\\\.env' -ErrorAction SilentlyContinue | Select-String 'PORT' | ForEach-Object { $_ -replace 'PORT=','' } \\)\" -ErrorAction SilentlyContinue; Write-Host \"---\"; Invoke-RestMethod -Uri \"http://127.0.0.1:3000/api/cashflow?periods=8\" -ErrorAction SilentlyContinue | ConvertTo-Json -Depth 5 | Select-Object -First 50)",
+      "Bash(claude --version)",
+      "Read(//c/Users/Nate Bogo/.local/bin/**)",
+      "Bash(npm -g config get prefix)",
+      "Read(//c/Users/Nate Bogo/.claude/**)",
+      "Read(//c/Users/Nate Bogo/**)",
+      "PowerShell(try { Get-Content \"$env:USERPROFILE\\\\.claude\\\\settings.json\" -Raw | ConvertFrom-Json | Select-Object -ExpandProperty permissions -ErrorAction SilentlyContinue; Write-Host \"user settings ok\" } catch { Write-Host \"user settings parse error: $_\" })",
+      "PowerShell(try { $j = Get-Content \"$env:USERPROFILE\\\\.claude.json\" -Raw | ConvertFrom-Json; Write-Host \"installMethod: $\\($j.installMethod\\)\"; Write-Host \"autoUpdates: $\\($j.autoUpdates\\)\"; Write-Host \"autoUpdatesChannel: $\\($j.autoUpdatesChannel\\)\" } catch { Write-Host \"claude.json error: $_\" })",
+      "PowerShell(try { $j = Get-Content \"$env:USERPROFILE\\\\.claude\\\\settings.json\" -Raw | ConvertFrom-Json; Write-Host \"permissions.defaultMode: $\\($j.permissions.defaultMode\\)\"; Write-Host \"disableAutoMode: $\\($j.permissions.disableAutoMode\\)\" } catch { Write-Host \"Failed: $_\" })",
+      "PowerShell($j = Get-Content \"$env:USERPROFILE\\\\.claude.json\" -Raw | ConvertFrom-Json -AsHashtable; Write-Host \"installMethod: $\\($j['installMethod']\\)\"; Write-Host \"autoUpdates: $\\($j['autoUpdates']\\)\"; Write-Host \"autoUpdatesChannel: $\\($j['autoUpdatesChannel']\\)\"; Write-Host \"numStartups: $\\($j['numStartups']\\)\")"
     ]
   }
 }

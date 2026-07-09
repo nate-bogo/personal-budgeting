@@ -8,14 +8,65 @@ function addDays(dateStr, n) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+// GET /api/obligations?grouped=1  — one row per distinct name (next due + count)
+// GET /api/obligations?withinDays=N — all occurrences within N days (default 90)
 router.get('/obligations', (req, res) => {
-  const today      = new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+
+  if (req.query.grouped === '1') {
+    const rows = db.prepare(`
+      SELECT name, MIN(date) AS nextDate, typicalCents, COUNT(*) AS scheduledCount,
+        MAX(date) AS lastScheduledDate
+      FROM obligations
+      WHERE date >= ?
+      GROUP BY name
+      ORDER BY MIN(date) ASC
+    `).all(today);
+    return res.json(rows);
+  }
+
   const withinDays = parseInt(req.query.withinDays ?? '90', 10);
   const endDate    = addDays(today, withinDays);
   const rows = db.prepare(
     'SELECT * FROM obligations WHERE date >= ? AND date <= ? ORDER BY date ASC'
   ).all(today, endDate);
   res.json(rows);
+});
+
+// PUT /api/obligations/by-name?name=Rent — updates name/amount for all future occurrences
+// Body: { name?, typicalCents? } — OR — { name?, splitBy: N } to divide each row's amount by N
+router.put('/obligations/by-name', (req, res) => {
+  const { name } = req.query;
+  const { name: newName, typicalCents, splitBy } = req.body;
+  if (!name) return res.status(400).json({ error: 'name query param required' });
+  const today = new Date().toISOString().slice(0, 10);
+  let result;
+  if (splitBy && splitBy > 1) {
+    result = db.prepare(`
+      UPDATE obligations SET
+        name         = COALESCE(?, name),
+        typicalCents = ROUND(CAST(typicalCents AS REAL) / ?)
+      WHERE name = ? AND date >= ?
+    `).run(newName ?? null, splitBy, name, today);
+  } else {
+    result = db.prepare(`
+      UPDATE obligations SET
+        name         = COALESCE(?, name),
+        typicalCents = COALESCE(?, typicalCents)
+      WHERE name = ? AND date >= ?
+    `).run(newName ?? null, typicalCents ?? null, name, today);
+  }
+  res.json({ ok: true, updated: result.changes });
+});
+
+// DELETE /api/obligations/by-name?name=Rent — removes all future occurrences for a given name
+// Must be registered BEFORE /:id to avoid Express matching 'by-name' as an id param.
+router.delete('/obligations/by-name', (req, res) => {
+  const { name } = req.query;
+  if (!name) return res.status(400).json({ error: 'name query param required' });
+  const today = new Date().toISOString().slice(0, 10);
+  const result = db.prepare(`DELETE FROM obligations WHERE name=? AND date >= ?`).run(name, today);
+  res.json({ ok: true, deleted: result.changes });
 });
 
 router.post('/obligations', (req, res) => {

@@ -30,41 +30,62 @@ function detectRecurring(transactions) {
 
     const sorted = [...txns].sort((a, b) => a.postedDate.localeCompare(b.postedDate));
 
+    // Collapse same-merchant transactions within 7 days of each other into one.
+    // Handles cases like a utility switching account numbers mid-year, which produces
+    // two charges in the same month and destroys the interval average.
+    const deduped = [];
+    for (const t of sorted) {
+      const prev = deduped[deduped.length - 1];
+      if (prev && diffDays(prev.postedDate, t.postedDate) <= 7) {
+        if (Math.abs(t.amountCents) > Math.abs(prev.amountCents)) deduped[deduped.length - 1] = t;
+      } else {
+        deduped.push(t);
+      }
+    }
+    if (deduped.length < 2) continue;
+
     const intervals = [];
-    for (let i = 1; i < sorted.length; i++) {
-      intervals.push(diffDays(sorted[i-1].postedDate, sorted[i].postedDate));
+    for (let i = 1; i < deduped.length; i++) {
+      intervals.push(diffDays(deduped[i-1].postedDate, deduped[i].postedDate));
     }
 
     const avgInterval = intervals.reduce((s, n) => s + n, 0) / intervals.length;
 
     let frequency;
-    if      (avgInterval >= 6  && avgInterval <= 8)  frequency = 'weekly';
-    else if (avgInterval >= 12 && avgInterval <= 16) frequency = 'biweekly';
-    else if (avgInterval >= 25 && avgInterval <= 35) frequency = 'monthly';
+    if      (avgInterval >= 6  && avgInterval <= 8)  { frequency = 'weekly'; }
+    else if (avgInterval >= 12 && avgInterval <= 16) { frequency = 'biweekly'; }
+    else if (avgInterval >= 25 && avgInterval <= 37) { frequency = 'monthly'; }
     else continue;
 
-    const consistent = intervals.every(i => Math.abs(i - avgInterval) <= 5);
-    if (!consistent) continue;
-
-    const amounts  = sorted.map(t => t.amountCents);
+    const amounts  = deduped.map(t => t.amountCents);
     const avgAmt   = amounts.reduce((s, a) => s + a, 0) / amounts.length;
     if (avgAmt === 0) continue;
-    const stable = amounts.every(a => Math.abs(a - avgAmt) / Math.abs(avgAmt) <= 0.20);
-    if (!stable) continue;
 
-    const lastDate    = sorted[sorted.length - 1].postedDate;
+    const recent     = amounts.slice(-3);
+    const rollingAvg = Math.round(recent.reduce((s, a) => s + a, 0) / recent.length);
+
+    const maxVariance = amounts.length > 1
+      ? Math.max(...amounts.map(a => Math.abs(a - avgAmt) / Math.abs(avgAmt)))
+      : 0;
+    const amountType = maxVariance <= 0.20 ? 'fixed' : maxVariance <= 0.60 ? 'variable' : 'seasonal';
+
+    const lastDate     = deduped[deduped.length - 1].postedDate;
     const intervalDays = Math.round(avgInterval);
 
     recurring.push({
       merchant,
-      categoryId:   sorted[sorted.length - 1].categoryId ?? null,
-      amountCents:  Math.round(avgAmt),
+      categoryId:     sorted[sorted.length - 1].categoryId ?? null,
+      amountCents:    rollingAvg,
+      avgAmountCents: Math.round(avgAmt),
+      minAmountCents: Math.min(...amounts),
+      maxAmountCents: Math.max(...amounts),
+      amountType,
       frequency,
       intervalDays,
-      nextDate:     addDays(lastDate, intervalDays),
+      nextDate:    addDays(lastDate, intervalDays),
       lastDate,
-      confidence:   txns.length >= 3 ? 'high' : 'medium',
-      occurrences:  txns.length,
+      confidence:  deduped.length >= 3 ? 'high' : 'medium',
+      occurrences: deduped.length,
     });
   }
 

@@ -132,6 +132,7 @@ button.undo-btn:hover{background:#dee2e6}
 .btn-sm:hover{background:#f0f0f0;border-color:#888}
 .btn-danger{padding:.2rem .6rem;border:none;border-radius:4px;cursor:pointer;font-size:.75rem;background:#fee2e2;color:#c53030}
 .btn-danger:hover{background:#fca5a5}
+.btn-active{background:#dcfce7;color:#276749;border-color:#86efac}
 .btn-ghost{padding:.2rem .6rem;border:1px solid #d0d5dd;background:transparent;border-radius:4px;cursor:pointer;font-size:.75rem;color:#555}
 .btn-ghost:hover{background:#f0f0f0}
 
@@ -204,6 +205,10 @@ button.undo-btn:hover{background:#dee2e6}
       Review <span class="nav-badge" id="review-badge" style="display:none">0</span>
     </button>
     <button class="nav-btn" id="nav-categories">Categories</button>
+    <button class="nav-btn" id="nav-settings">Settings</button>
+    <button id="nav-refresh" style="margin-left:auto;background:none;border:none;cursor:pointer;padding:.3rem;border-radius:6px;color:#555;display:flex;align-items:center;opacity:.7" title="Refresh current view" onmouseover="this.style.opacity=1;this.style.background='#f0f0f0'" onmouseout="this.style.opacity=.7;this.style.background='none'">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+    </button>
   </nav>
 </header>
 
@@ -215,6 +220,7 @@ button.undo-btn:hover{background:#dee2e6}
     <button class="arrow" id="prev-period">‹</button>
     <span id="period-label"></span>
     <button class="arrow" id="next-period">›</button>
+    <button id="today-btn" style="display:none;font-size:.75rem;padding:.2rem .55rem;border:1px solid #ccc;border-radius:12px;background:#fff;cursor:pointer;color:#555" onmouseover="this.style.background='#f0f0f0'" onmouseout="this.style.background='#fff'">Today</button>
     <div class="view-toggle">
       <button class="vt-btn active" id="toggle-month">Month</button>
       <button class="vt-btn" id="toggle-week">Week</button>
@@ -440,35 +446,105 @@ button.undo-btn:hover{background:#dee2e6}
 
 <!-- ── COMMITMENTS VIEW ── -->
 <div id="view-commitments" style="display:none">
-  <div class="panel">
-    <div class="panel-hdr"><span>Detected Recurring Expenses</span><span style="font-size:.76rem;color:#888;font-weight:400">auto-detected from transaction history</span></div>
-    <div id="cm-recurring"><div class="empty">Loading…</div></div>
+  <!-- Monthly summary -->
+  <div style="margin-bottom:.75rem">
+    <div class="stat surplus" style="display:inline-block;min-width:220px">
+      <div class="stat-label">Total Obligations / mo</div>
+      <div class="stat-value neg" id="cm-ob-total">—</div>
+    </div>
   </div>
+
+  <!-- Obligations (manual — listed first) -->
   <div class="panel">
     <div class="panel-hdr">
       <span>Obligations</span>
       <button class="btn-sm" id="btn-add-ob">+ Add</button>
     </div>
-    <div id="add-ob-form" style="display:none">
-      <div class="inline-form">
-        <input type="text"   id="ob-name"   placeholder="Name"       class="form-input" style="min-width:140px" />
-        <input type="date"   id="ob-date"   class="form-input" />
-        <input type="number" id="ob-amount" placeholder="Amount ($)" class="form-input" style="width:120px" step="1" min="0" />
-        <label class="make-rule-label"><input type="checkbox" id="ob-repeat" /> Repeat</label>
-        <div id="ob-repeat-opts" style="display:none;gap:.4rem;align-items:center">
-          <select id="ob-freq" class="form-input">
-            <option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option>
-            <option value="annually">Annually</option>
-          </select>
-          <input type="number" id="ob-count" value="12" min="1" max="60" class="form-input" style="width:60px" title="Occurrences" />
-          <span style="font-size:.8rem;color:#666">times</span>
+    <div style="padding:.35rem 1rem;font-size:.78rem;color:#888;border-bottom:1px solid #f0f0f0">
+      Fixed recurring payments you manage manually — rent, loan payments, subscriptions you know are coming.
+    </div>
+    <div id="add-ob-form" style="display:none;border-bottom:1px solid #f0f0f0;padding:.75rem 1rem;background:#fafffe">
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start">
+        <input type="text"   id="ob-name"   placeholder="Name (e.g. Rent, Student Loan)" class="form-input" style="min-width:160px;flex:1" />
+        <div>
+          <input type="date" id="ob-date" class="form-input" title="Next due date" />
+          <div style="font-size:.7rem;color:#888;margin-top:.15rem;padding:0 .1rem">Next due date</div>
         </div>
-        <button class="btn-primary" id="ob-save">Save</button>
-        <button class="btn-sec"     id="ob-cancel">Cancel</button>
+        <div id="ob-amount-wrap" style="display:flex;flex-direction:column;gap:.25rem">
+          <div style="display:flex;align-items:center;gap:.3rem">
+            <input type="number" id="ob-amount" placeholder="Amount ($12.50)" class="form-input" style="width:115px" step="0.01" min="0" />
+            <button type="button" class="btn-sm ob-split-btn" data-n="2" title="Split in half — enter full bill, get your half">÷2</button>
+            <button type="button" class="btn-sm ob-split-btn" data-n="3" title="Split 3 ways">÷3</button>
+            <button type="button" class="btn-sm ob-split-btn" data-n="4" title="Split 4 ways">÷4</button>
+          </div>
+          <div id="ob-split-note" style="display:none;font-size:.7rem;color:#276749"></div>
+          <label class="make-rule-label" id="ob-monthly-avg-label" style="font-size:.76rem;display:none">
+            <input type="checkbox" id="ob-use-monthly-avg" /> Use monthly averages
+          </label>
+        </div>
+        <label class="make-rule-label" style="align-self:center"><input type="checkbox" id="ob-repeat" /> Repeat</label>
+        <div id="ob-repeat-opts" style="display:none;flex-direction:column;gap:.3rem">
+          <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap">
+            <span style="font-size:.82rem;color:#555">Every</span>
+            <select id="ob-freq" class="form-input">
+              <option value="weekly">Week</option>
+              <option value="biweekly">2 Weeks</option>
+              <option value="monthly" selected>Month</option>
+              <option value="quarterly">3 Months</option>
+              <option value="annually">Year</option>
+            </select>
+            <label class="make-rule-label" style="margin-left:.3rem"><input type="checkbox" id="ob-forever" checked /> Forever</label>
+          </div>
+          <div id="ob-count-row" style="display:none;align-items:center;gap:.4rem;flex-wrap:wrap">
+            <span style="font-size:.82rem;color:#555">for</span>
+            <input type="number" id="ob-count" value="12" min="1" max="600" class="form-input" style="width:55px" />
+            <span style="font-size:.82rem;color:#555">occurrences</span>
+          </div>
+          <div style="font-size:.72rem;color:#999">Dates generated forward from "Next due date" at the selected interval. "Forever" = 10 years of dates.</div>
+        </div>
+        <div style="display:flex;gap:.4rem;align-self:center">
+          <button class="btn-primary" id="ob-save">Save</button>
+          <button class="btn-sec"     id="ob-cancel">Cancel</button>
+        </div>
+      </div>
+      <!-- Monthly average preview -->
+      <div id="ob-monthly-preview" style="display:none;margin-top:.6rem;padding:.5rem .75rem;background:#f0faf4;border-radius:6px;border:1px solid #c6f6d5">
+        <div style="font-size:.76rem;font-weight:600;color:#276749;margin-bottom:.4rem">Monthly averages from your history — each obligation will use its month's amount:</div>
+        <div id="ob-monthly-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem .75rem;font-size:.78rem"></div>
+        <div style="font-size:.72rem;color:#888;margin-top:.35rem" id="ob-monthly-note"></div>
       </div>
     </div>
-    <div id="fc-obligations"><div class="empty">No obligations added.</div></div>
+    <!-- Table header with sort -->
+    <div class="cm-ob-hdr" style="display:grid;grid-template-columns:1fr 120px 110px 150px auto;padding:.4rem 1rem;background:#fafafa;border-bottom:1px solid #eee;font-size:.77rem;font-weight:600;color:#666;gap:.5rem;width:100%">
+      <span class="sort-hdr" data-sort-ob="name" style="cursor:pointer">Name ↕</span>
+      <span class="sort-hdr" data-sort-ob="nextDate" style="cursor:pointer">Next Due ↕</span>
+      <span class="sort-hdr" data-sort-ob="typicalCents" style="cursor:pointer">Amount ↕</span>
+      <span>Future Occurrences</span>
+      <span></span>
+    </div>
+    <div id="fc-obligations"><div class="empty">No obligations added. Use + Add above.</div></div>
+  </div>
+
+  <!-- Auto-Detected Recurring (listed second) -->
+  <div class="panel">
+    <div class="panel-hdr">
+      <span>Auto-Detected Recurring</span>
+    </div>
+    <div style="padding:.35rem 1rem;font-size:.78rem;color:#888;border-bottom:1px solid #f0f0f0">
+      Detected by timing consistency only — amount variation doesn't disqualify a merchant.
+      <strong>Seasonal</strong> = varies &gt;60% (shows full range). <strong>Variable</strong> = varies &lt;60% (shows avg). <strong>Fixed</strong> = &lt;20% variance.
+      Rolling 3-occurrence average used for the displayed amount and for "Add as Obligation" pre-fill.
+    </div>
+    <div class="cm-rec-hdr" style="display:grid;grid-template-columns:1.4fr 90px 110px 95px 95px 70px 80px;padding:.4rem 1rem;background:#fafafa;border-bottom:1px solid #eee;font-size:.77rem;font-weight:600;color:#666;gap:.5rem;width:100%">
+      <span class="sort-hdr" data-sort-rec="merchant" style="cursor:pointer">Merchant ↕</span>
+      <span class="sort-hdr" data-sort-rec="frequency" style="cursor:pointer">Frequency ↕</span>
+      <span class="sort-hdr" data-sort-rec="amountCents" style="cursor:pointer">Avg Amount ↕</span>
+      <span class="sort-hdr" data-sort-rec="lastDate" style="cursor:pointer">Last Paid ↕</span>
+      <span class="sort-hdr" data-sort-rec="nextDate" style="cursor:pointer">Next Due ↕</span>
+      <span class="sort-hdr" data-sort-rec="occurrences" style="cursor:pointer">Seen ↕</span>
+      <span></span>
+    </div>
+    <div id="cm-recurring"><div class="empty">Loading…</div></div>
   </div>
 </div>
 
@@ -490,6 +566,17 @@ button.undo-btn:hover{background:#dee2e6}
       <div class="stat-value" id="cf-room">—</div>
       <div class="stat-sub" id="cf-room-sub">paycheck − avg spend</div>
     </div>
+    <div class="stat" id="cf-cumulative-card">
+      <div class="stat-label">Cumulative Net</div>
+      <div class="stat-value" id="cf-cumulative">—</div>
+      <div class="stat-sub" id="cf-cumulative-sub" style="color:#888;font-size:.7rem">across past periods</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0 .75rem">
+    <span style="font-size:.8rem;color:#666;margin-right:.25rem">Show:</span>
+    <button class="btn-sm cf-period-btn btn-active" data-n="4">4 periods</button>
+    <button class="btn-sm cf-period-btn" data-n="8">8 periods</button>
+    <button class="btn-sm cf-period-btn" data-n="12">12 periods</button>
   </div>
   <div id="cf-periods"></div>
 </div>
@@ -595,6 +682,36 @@ button.undo-btn:hover{background:#dee2e6}
   </div>
 </div>
 
+<!-- ── SETTINGS VIEW ── -->
+<div id="view-settings" style="display:none">
+  <div class="panel">
+    <div class="panel-hdr"><span>Accounts</span></div>
+    <div style="padding:.4rem 1rem;font-size:.78rem;color:#888;border-bottom:1px solid #f0f0f0">
+      Bank-linked accounts re-appear after the next sync if deleted. Use <strong>Hide</strong> to remove an account from the dashboard without losing its history.
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 90px 100px 80px 80px 80px;padding:.4rem 1rem;background:#fafafa;border-bottom:1px solid #eee;font-size:.77rem;font-weight:600;color:#666;gap:.5rem">
+      <span>Account</span>
+      <span>Type</span>
+      <span>Balance</span>
+      <span>Source</span>
+      <span>Visible</span>
+      <span>Actions</span>
+    </div>
+    <div id="settings-accounts"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel" id="settings-rename-panel" style="display:none">
+    <div class="panel-hdr"><span>Rename Account</span></div>
+    <div style="display:flex;gap:.5rem;align-items:center;padding:.75rem 1rem;flex-wrap:wrap">
+      <span id="settings-rename-original" style="font-size:.85rem;color:#555"></span>
+      <span style="color:#aaa">→</span>
+      <input type="text" id="settings-nickname" class="form-input" placeholder="Display name" style="min-width:180px;flex:1" />
+      <button class="btn-primary" id="settings-rename-save">Save</button>
+      <button class="btn-sec"     id="settings-rename-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
 </main>
 
 <script>
@@ -640,6 +757,8 @@ function renderDashboard(data) {
     ? weekLabel(data.weekStart)
     : periodLabel(data.period);
   document.getElementById('trend-label').textContent = isWeek ? 'Weekly Trend (8 weeks)' : 'Monthly Trend';
+  const onToday = isWeek ? (currentWeek === todayMonday()) : (currentPeriod === todayPeriod());
+  document.getElementById('today-btn').style.display = onToday ? 'none' : '';
 
   const surplus = data.discretionaryCents;
   document.getElementById('val-surplus').textContent  = fmtAmt(surplus);
@@ -843,22 +962,39 @@ function renderForecast(data) {
 
 }
 
-async function renderObligations() {
-  const obs = await fetch('/api/obligations?withinDays=365').then(r => r.json()).catch(() => []);
-  const el  = document.getElementById('fc-obligations');
+let cmObSort  = { col: 'nextDate', dir: 1 };
+let cmRecSort = { col: 'amountCents', dir: 1 };
+let cfPeriods = 4;
+
+function renderObligationsWithData(obs) {
+  const el = document.getElementById('fc-obligations');
   if (!obs.length) {
     el.innerHTML = '<div class="empty">No obligations added. Use + Add above.</div>';
     return;
   }
-  el.innerHTML = `
-    <div class="ob-row ob-hdr"><span>Date</span><span>Name</span><span>Amount</span><span></span></div>
-    ${obs.map(ob => `
-      <div class="ob-row">
-        <span>${ob.date}</span>
-        <span>${esc(ob.name)}</span>
-        <span class="neg">${ob.typicalCents ? fmtDollarsAbs(ob.typicalCents) : '—'}</span>
-        <button class="btn-danger" data-ob-id="${ob.id}">Remove</button>
-      </div>`).join('')}`;
+  const sorted = [...obs].sort((a, b) => {
+    const aVal = a[cmObSort.col] ?? '';
+    const bVal = b[cmObSort.col] ?? '';
+    return cmObSort.dir * (aVal < bVal ? -1 : aVal > bVal ? 1 : 0);
+  });
+  el.innerHTML = sorted.map(ob => `
+    <div style="display:grid;grid-template-columns:1fr 120px 110px 150px auto;gap:.5rem;padding:.55rem 1rem;border-bottom:1px solid #f5f5f5;align-items:center;font-size:.85rem">
+      <span style="font-weight:500">${esc(ob.name)}</span>
+      <span style="color:#555">${ob.nextDate}</span>
+      <span class="neg">${ob.typicalCents ? fmtDollarsAbs(ob.typicalCents) : '—'}</span>
+      <span style="font-size:.78rem;color:#888">${ob.scheduledCount} upcoming (thru ${ob.lastScheduledDate ?? '?'})</span>
+      <span style="display:flex;gap:.25rem;flex-wrap:nowrap">
+        <button class="btn-sm" style="font-size:.72rem" data-ob-edit="${esc(ob.name)}" data-ob-date="${ob.nextDate}" data-ob-cents="${ob.typicalCents ?? ''}">Edit</button>
+        <button class="btn-danger" style="font-size:.72rem" data-ob-name="${esc(ob.name)}">Remove All</button>
+      </span>
+    </div>`).join('');
+}
+
+async function renderObligations() {
+  const obs = await fetch('/api/obligations?grouped=1').then(r => r.json()).catch(() => []);
+  const obMonthly = obs.reduce((s, ob) => s + (ob.typicalCents ?? 0), 0);
+  document.getElementById('cm-ob-total').textContent = fmtAmt(-obMonthly);
+  renderObligationsWithData(obs);
 }
 
 /* ─── Goals ─── */
@@ -1395,18 +1531,129 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
 });
 
 /* ─── Obligation events ─── */
+let obMonthlyAvg  = null; // { [1..12]: cents } loaded when "use monthly averages" is checked
+let obEditingName = null; // non-null when the form is in edit mode
+let obSplitBy     = null; // set in edit mode when a ÷N button is clicked
+
 document.getElementById('ob-repeat').addEventListener('change', function() {
   const opts = document.getElementById('ob-repeat-opts');
   opts.style.display = this.checked ? 'flex' : 'none';
+});
+document.getElementById('ob-forever').addEventListener('change', function() {
+  document.getElementById('ob-count-row').style.display = this.checked ? 'none' : 'flex';
+});
+
+document.querySelectorAll('.ob-split-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const n = parseInt(btn.dataset.n);
+    const note = document.getElementById('ob-split-note');
+    if (obEditingName) {
+      // Edit mode: mark each row's existing amount to be divided by N server-side
+      obSplitBy = n;
+      note.textContent = `Each month's amount will be divided by ${n} on save`;
+      note.style.display = '';
+      // Update the monthly averages preview if it's loaded
+      if (obMonthlyAvg) {
+        const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        document.getElementById('ob-monthly-grid').innerHTML = Object.entries(obMonthlyAvg)
+          .map(([m, c]) => `<div style="display:flex;justify-content:space-between;gap:.3rem">
+            <span style="color:#555">${MONTHS[+m-1]}</span>
+            <span class="neg">${fmtDollarsAbs(Math.round(c / n))}</span>
+          </div>`).join('');
+        document.getElementById('ob-monthly-preview').style.display = '';
+      }
+    } else {
+      // Create mode: divide the input value and store a fixed amount
+      const amtInput = document.getElementById('ob-amount');
+      const full = parseFloat(amtInput.value);
+      if (!full || full <= 0) { amtInput.focus(); return; }
+      const share = Math.round(full / n * 100) / 100;
+      amtInput.value = share.toFixed(2);
+      note.textContent = `Your share (÷${n} of $${full.toFixed(2)})`;
+      note.style.display = '';
+    }
+  });
+});
+
+document.getElementById('ob-amount').addEventListener('input', () => {
+  obSplitBy = null;
+  document.getElementById('ob-split-note').style.display = 'none';
+});
+
+document.getElementById('ob-use-monthly-avg').addEventListener('change', async function() {
+  const preview  = document.getElementById('ob-monthly-preview');
+  const amtInput = document.getElementById('ob-amount');
+  if (!this.checked) {
+    preview.style.display = 'none';
+    amtInput.disabled = false;
+    obMonthlyAvg = null;
+    return;
+  }
+  const merchant = document.getElementById('ob-name').value.trim();
+  if (!merchant) { this.checked = false; return alert('Enter a name first.'); }
+  amtInput.disabled = true;
+  preview.style.display = '';
+  document.getElementById('ob-monthly-grid').innerHTML = '<span style="color:#888">Loading…</span>';
+
+  const rows = await fetch(`/api/merchants/monthly-avg?merchant=${encodeURIComponent(merchant)}`)
+    .then(r => r.json()).catch(() => []);
+
+  if (!rows.length) {
+    this.checked = false;
+    amtInput.disabled = false;
+    preview.style.display = 'none';
+    obMonthlyAvg = null;
+    return alert('No transaction history found for this merchant.');
+  }
+
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  obMonthlyAvg = {};
+  const allAvg = rows.reduce((s, r) => s + Math.abs(r.avgCents), 0) / rows.length;
+  rows.forEach(r => { obMonthlyAvg[r.month] = Math.abs(Math.round(r.avgCents)); });
+
+  // Fill missing months with overall average
+  for (let m = 1; m <= 12; m++) {
+    if (!obMonthlyAvg[m]) obMonthlyAvg[m] = Math.round(allAvg);
+  }
+
+  document.getElementById('ob-monthly-grid').innerHTML = Object.entries(obMonthlyAvg)
+    .map(([m, c]) => {
+      const hasReal = rows.some(r => r.month === +m);
+      return `<div style="display:flex;justify-content:space-between;gap:.3rem">
+        <span style="color:#555">${MONTHS[m-1]}</span>
+        <span class="neg" style="${hasReal ? '' : 'color:#bbb'}">${fmtDollarsAbs(c)}</span>
+      </div>`;
+    }).join('');
+
+  const missing = 12 - rows.length;
+  document.getElementById('ob-monthly-note').textContent = missing
+    ? `${rows.length} months of history found. ${missing} missing months use the overall average.`
+    : `Full 12-month history found.`;
 });
 document.getElementById('btn-add-ob').addEventListener('click', () => {
   document.getElementById('add-ob-form').style.display = '';
   document.getElementById('ob-name').focus();
 });
 document.getElementById('ob-cancel').addEventListener('click', () => {
+  obEditingName = null;
+  obSplitBy     = null;
+  document.getElementById('ob-name').value    = '';
+  document.getElementById('ob-date').value    = '';
+  document.getElementById('ob-amount').value  = '';
+  document.getElementById('ob-save').textContent = 'Save';
+  document.getElementById('ob-repeat').closest('label').style.display = '';
   document.getElementById('add-ob-form').style.display = 'none';
-  document.getElementById('ob-repeat').checked = false;
+  document.getElementById('ob-count').value    = '12';
+  document.getElementById('ob-repeat').checked  = false;
+  document.getElementById('ob-forever').checked = true;
+  document.getElementById('ob-use-monthly-avg').checked = false;
+  document.getElementById('ob-monthly-avg-label').style.display = 'none';
+  document.getElementById('ob-amount').disabled = false;
+  document.getElementById('ob-monthly-preview').style.display = 'none';
+  document.getElementById('ob-split-note').style.display = 'none';
+  document.getElementById('ob-count-row').style.display = 'none';
   document.getElementById('ob-repeat-opts').style.display = 'none';
+  obMonthlyAvg = null;
 });
 document.getElementById('ob-save').addEventListener('click', async () => {
   const name    = document.getElementById('ob-name').value.trim();
@@ -1414,39 +1661,155 @@ document.getElementById('ob-save').addEventListener('click', async () => {
   const amount  = parseFloat(document.getElementById('ob-amount').value) || 0;
   const repeat  = document.getElementById('ob-repeat').checked;
   const freq    = document.getElementById('ob-freq').value;
-  const count   = parseInt(document.getElementById('ob-count').value) || 1;
+  const forever = document.getElementById('ob-forever').checked;
   const cents   = Math.round(amount * 100);
 
-  if (!name || !date) return alert('Name and date are required.');
+  if (!name || !date) return alert('Name and next due date are required.');
 
-  const intervalMonths = freq === 'monthly' ? 1 : freq === 'quarterly' ? 3 : 12;
-  const dates = repeat
-    ? Array.from({ length: count }, (_, i) => addMonths(date, i * intervalMonths))
-    : [date];
+  // Edit mode — update all future occurrences
+  if (obEditingName) {
+    const body = obSplitBy
+      ? { name, splitBy: obSplitBy }
+      : { name, typicalCents: cents || null };
+    const res = await fetch(`/api/obligations/by-name?name=${encodeURIComponent(obEditingName)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return alert('Update failed.');
+    obEditingName = null;
+    obSplitBy     = null;
+    document.getElementById('ob-name').value    = '';
+    document.getElementById('ob-date').value    = '';
+    document.getElementById('ob-amount').value  = '';
+    document.getElementById('ob-save').textContent = 'Save';
+    document.getElementById('ob-repeat').closest('label').style.display = '';
+    document.getElementById('ob-split-note').style.display = 'none';
+    document.getElementById('add-ob-form').style.display = 'none';
+    obMonthlyAvg = null;
+    showToast(`Updated "${name}"`);
+    loadCommitments();
+    loadCashFlow();
+    return;
+  }
+
+  let dates;
+  if (!repeat) {
+    dates = [date];
+  } else {
+    const foreverCounts = { weekly: 520, biweekly: 260, monthly: 120, quarterly: 40, annually: 10 };
+    const count = forever ? foreverCounts[freq] ?? 120 : (parseInt(document.getElementById('ob-count').value) || 1);
+    const dayIntervals = { weekly: 7, biweekly: 14 };
+    if (dayIntervals[freq] !== undefined) {
+      dates = Array.from({ length: count }, (_, i) => cmAddDays(date, i * dayIntervals[freq]));
+    } else {
+      const monthStep = freq === 'monthly' ? 1 : freq === 'quarterly' ? 3 : 12;
+      dates = Array.from({ length: count }, (_, i) => addMonths(date, i * monthStep));
+    }
+  }
+
+  const useMonthlyAvg = document.getElementById('ob-use-monthly-avg').checked && obMonthlyAvg;
 
   for (const d of dates) {
+    const month = parseInt(d.slice(5, 7), 10);
+    const typicalCents = useMonthlyAvg ? (obMonthlyAvg[month] ?? cents) : cents;
     await fetch('/api/obligations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, date: d, typicalCents: cents }),
+      body: JSON.stringify({ name, date: d, typicalCents }),
     });
   }
 
   document.getElementById('ob-name').value    = '';
   document.getElementById('ob-date').value    = '';
   document.getElementById('ob-amount').value  = '';
-  document.getElementById('ob-repeat').checked = false;
+  document.getElementById('ob-amount').disabled = false;
+  document.getElementById('ob-count').value    = '12';
+  document.getElementById('ob-repeat').checked  = false;
+  document.getElementById('ob-forever').checked = true;
+  document.getElementById('ob-use-monthly-avg').checked = false;
+  document.getElementById('ob-monthly-preview').style.display = 'none';
+  document.getElementById('ob-count-row').style.display = 'none';
   document.getElementById('ob-repeat-opts').style.display = 'none';
+  document.getElementById('ob-split-note').style.display = 'none';
   document.getElementById('add-ob-form').style.display = 'none';
-  showToast(repeat ? `Created ${dates.length} occurrences` : 'Obligation saved');
-  renderObligations();
+  obMonthlyAvg = null;
+  showToast(repeat ? `Created ${dates.length} occurrences of "${name}"` : `"${name}" saved`);
+  loadCommitments();
 });
 
 document.getElementById('fc-obligations').addEventListener('click', async e => {
-  if (!e.target.dataset.obId) return;
-  if (!confirm('Remove this obligation?')) return;
-  const res = await fetch(`/api/obligations/${e.target.dataset.obId}`, { method: 'DELETE' });
-  if (res.ok) renderObligations();
+  // Edit button
+  const editName = e.target.dataset.obEdit;
+  if (editName) {
+    obEditingName = editName;
+    document.getElementById('ob-name').value   = editName;
+    document.getElementById('ob-date').value   = e.target.dataset.obDate ?? '';
+    const cents = parseInt(e.target.dataset.obCents) || 0;
+    document.getElementById('ob-amount').value = cents ? (cents / 100).toFixed(2) : '';
+    // Hide repeat controls — editing updates existing rows, not generating new ones
+    document.getElementById('ob-repeat').checked = false;
+    document.getElementById('ob-repeat-opts').style.display = 'none';
+    document.getElementById('ob-repeat').closest('label').style.display = 'none';
+    document.getElementById('ob-save').textContent = 'Update';
+    document.getElementById('add-ob-form').style.display = '';
+    document.getElementById('ob-name').focus();
+    return;
+  }
+
+  // Remove All button
+  const name = e.target.dataset.obName;
+  if (!name) return;
+  if (!confirm(`Remove all future occurrences of "${name}"?`)) return;
+  const res = await fetch(`/api/obligations/by-name?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
+  if (res.ok) { showToast(`Removed "${name}"`); loadCommitments(); }
+});
+
+// Sort headers — obligations table
+document.querySelectorAll('[data-sort-ob]').forEach(hdr => {
+  hdr.addEventListener('click', () => {
+    const col = hdr.dataset.sortOb;
+    if (cmObSort.col === col) cmObSort.dir *= -1;
+    else cmObSort = { col, dir: 1 };
+    renderObligations();
+  });
+});
+
+// Sort headers — recurring table
+document.getElementById('view-commitments').addEventListener('click', e => {
+  const col = e.target.closest('[data-sort-rec]')?.dataset?.sortRec;
+  if (col) {
+    if (cmRecSort.col === col) cmRecSort.dir *= -1;
+    else cmRecSort = { col, dir: 1 };
+    loadCommitments();
+    return;
+  }
+  // "Add as Obligation" button from detected recurring
+  const payload = e.target.dataset.addRecurring;
+  if (payload) {
+    const r = JSON.parse(payload);
+    const isSeasonal = r.amountType === 'seasonal' || r.amountType === 'variable';
+
+    document.getElementById('ob-name').value   = r.merchant;
+    document.getElementById('ob-date').value   = r.nextDate;
+    const freqMap = { weekly: 'weekly', biweekly: 'biweekly', monthly: 'monthly' };
+    document.getElementById('ob-freq').value   = freqMap[r.frequency] ?? 'monthly';
+    document.getElementById('ob-amount').value = (Math.abs(r.amountCents) / 100).toFixed(2);
+    document.getElementById('ob-repeat').checked = true;
+    document.getElementById('ob-repeat-opts').style.display = 'flex';
+
+    // Show "Use monthly averages" label only for non-fixed items
+    document.getElementById('ob-monthly-avg-label').style.display = isSeasonal ? '' : 'none';
+
+    // Auto-enable monthly averages for seasonal/variable items
+    if (isSeasonal) {
+      document.getElementById('ob-use-monthly-avg').checked = true;
+      document.getElementById('ob-use-monthly-avg').dispatchEvent(new Event('change'));
+    }
+
+    document.getElementById('add-ob-form').style.display = '';
+    document.getElementById('ob-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 });
 
 /* ─── Goal form ─── */
@@ -1636,36 +1999,78 @@ document.getElementById('btn-undo-dismiss').addEventListener('click', () => {
 });
 
 /* ─── Commitments ─── */
+function cmAddDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
 async function loadCommitments() {
   document.getElementById('cm-recurring').innerHTML = '<div class="empty">Loading…</div>';
-  const [fcData] = await Promise.all([
-    fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null),
+
+  const [fcData, obs] = await Promise.all([
+    fetch('/api/forecast?days=180').then(r => r.json()).catch(() => null),
+    fetch('/api/obligations?grouped=1').then(r => r.json()).catch(() => []),
   ]);
-  const recurring = fcData?.recurringExpenses ?? [];
+
+  // Obligations monthly total
+  const obMonthly = obs.reduce((s, ob) => s + (ob.typicalCents ?? 0), 0);
+  document.getElementById('cm-ob-total').textContent = fmtAmt(-obMonthly);
+
+  // Render obligations with the already-fetched data
+  await renderObligationsWithData(obs);
+
+  const obNames   = new Set(obs.map(o => o.name.toLowerCase()));
+  const recurring = fcData?.recurringItems ?? [];
+  const expenses  = recurring.filter(r => r.amountCents < 0 && !obNames.has(r.merchant.toLowerCase()));
+
   const recEl = document.getElementById('cm-recurring');
-  if (!recurring.length) {
+  if (!expenses.length) {
     recEl.innerHTML = '<div class="empty">No recurring expenses detected — need 2+ months of history.</div>';
-  } else {
-    recEl.innerHTML = `
-      <div class="rec-row rec-hdr">
-        <span>Merchant</span><span>Frequency</span><span>Next Due</span><span>Avg Amount</span><span>Confidence</span>
-      </div>
-      ${[...recurring].sort((a,b) => a.amountCents - b.amountCents).map(r => `
-        <div class="rec-row">
-          <span>${esc(r.merchant)}</span>
-          <span>${r.frequency}</span>
-          <span>${r.nextDate}</span>
-          <span class="neg">${fmtAmt(r.amountCents)}</span>
-          <span style="color:${r.confidence === 'high' ? '#276749' : '#b7791f'}">${r.confidence}</span>
-        </div>`).join('')}`;
+    return;
   }
-  renderObligations();
+
+  function renderRec(items) {
+    return items.map(r => {
+      let amtLabel;
+      if (r.amountType === 'seasonal') {
+        amtLabel = `<span class="neg">${fmtAmt(r.amountCents)}</span>`
+          + `<div style="font-size:.7rem;color:#999;white-space:nowrap">`
+          + `${fmtDollarsAbs(Math.abs(r.minAmountCents))}–${fmtDollarsAbs(Math.abs(r.maxAmountCents))} range</div>`;
+      } else if (r.amountType === 'variable') {
+        amtLabel = `<span class="neg">${fmtAmt(r.amountCents)}</span><span style="font-size:.72rem;color:#999"> avg</span>`;
+      } else {
+        amtLabel = `<span class="neg">${fmtAmt(r.amountCents)}</span>`;
+      }
+      return `<div style="display:grid;grid-template-columns:1.4fr 90px 110px 95px 95px 70px 80px;gap:.5rem;padding:.55rem 1rem;border-bottom:1px solid #f5f5f5;align-items:center;font-size:.84rem">
+        <span style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.merchant)}</span>
+        <span style="font-size:.78rem;color:#555">${r.frequency}</span>
+        <div style="display:flex;flex-direction:column;gap:.1rem">${amtLabel}</div>
+        <span style="font-size:.78rem;color:#777">${r.lastDate}</span>
+        <span style="font-size:.78rem;color:#555">${r.nextDate}</span>
+        <span style="font-size:.78rem;color:${r.confidence === 'high' ? '#276749' : '#b7791f'}">${r.occurrences}✕ ${r.confidence}</span>
+        <button class="btn-sm" style="font-size:.72rem;padding:.2rem .4rem" data-add-recurring='${JSON.stringify({merchant:r.merchant,amountCents:r.amountCents,nextDate:r.nextDate,frequency:r.frequency,amountType:r.amountType})}'>+ Oblig.</button>
+      </div>`;
+    }).join('');
+  }
+
+  const sorted = [...expenses].sort((a, b) => {
+    let av = a[cmRecSort.col], bv = b[cmRecSort.col];
+    if (typeof av === 'string') return cmRecSort.dir * av.localeCompare(bv);
+    return cmRecSort.dir * ((av ?? 0) - (bv ?? 0));
+  });
+
+  recEl.innerHTML = renderRec(sorted);
 }
 
 /* ─── Cash Flow ─── */
 async function loadCashFlow() {
   document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">Loading…</div></div>';
-  const data = await fetch('/api/cashflow?periods=8').then(r => r.json()).catch(() => null);
+  // Sync period button active state
+  document.querySelectorAll('.cf-period-btn').forEach(b => {
+    b.classList.toggle('btn-active', parseInt(b.dataset.n) === cfPeriods);
+  });
+
+  const data = await fetch(`/api/cashflow?periods=${cfPeriods}`).then(r => r.json()).catch(() => null);
   if (!data) {
     document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">Error loading cash flow.</div></div>';
     return;
@@ -1673,7 +2078,7 @@ async function loadCashFlow() {
   const { periods, paycheckCents } = data;
   document.getElementById('cf-paycheck').textContent = paycheckCents ? fmtAmt(paycheckCents) : '—';
 
-  const past = periods.filter(p => p.actual && p.actual.txnCount > 0);
+  const past = periods.filter(p => p.actual && p.actual.incomeCents > 0);
   const avgSpend = past.length
     ? past.reduce((s, p) => s + Math.abs(p.actual.expenseCents), 0) / past.length
     : 0;
@@ -1684,19 +2089,44 @@ async function loadCashFlow() {
   document.getElementById('cf-room').className = 'stat-value ' + (room === null ? '' : room >= 0 ? 'pos' : 'neg');
   document.getElementById('cf-room-card').className = 'stat surplus' + (room !== null && room < 0 ? ' deficit' : '');
 
+  const cumulativeNet = past.reduce((s, p) => s + p.actual.netCents, 0);
+  const cumulativeIncome = past.reduce((s, p) => s + p.actual.incomeCents, 0);
+  const cumulativeRate = cumulativeIncome > 0 ? Math.round(cumulativeNet / cumulativeIncome * 100) : null;
+  const cumEl = document.getElementById('cf-cumulative');
+  cumEl.textContent = past.length ? fmtAmt(cumulativeNet) : '—';
+  cumEl.className = 'stat-value ' + (cumulativeNet >= 0 ? 'pos' : 'neg');
+  document.getElementById('cf-cumulative-sub').textContent =
+    past.length ? `${past.length} past periods${cumulativeRate !== null ? ' · ' + cumulativeRate + '% saved' : ''}` : 'across past periods';
+
   if (!periods.length) {
     document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">No pay periods found.</div></div>';
     return;
   }
 
-  document.getElementById('cf-periods').innerHTML = periods.map(p => {
-    const isFuture = p.isFuture;
-    const net = p.actual ? p.actual.netCents : p.projectedNetCents;
+  // Compute running net in chronological order first, then render reversed (future on top)
+  let runningNet = 0;
+  const rendered = periods.map(p => {
+    const isActual     = !!p.actual;
+    const isInProgress = !p.actual && !p.isFuture;
+    const net    = isActual ? p.actual.netCents : p.projectedNetCents;
     const netCls = net !== null ? (net >= 0 ? 'pos' : 'neg') : '';
+    const badgeCls  = isActual ? 'approved' : isInProgress ? 'review' : 'obligation-tag';
+    const badgeText = isActual ? 'Actual' : isInProgress ? 'In Progress' : 'Projected';
+    const bgColor   = isActual ? '#fafafa' : '#f5f8ff';
+
+    let savingsLine = '';
+    if (isActual && p.actual.incomeCents > 0) {
+      runningNet += p.actual.netCents;
+      const rate = Math.round(p.actual.netCents / p.actual.incomeCents * 100);
+      savingsLine = `<div style="font-size:.72rem;color:#888;margin-top:.2rem">
+        saved <strong>${rate}%</strong> · running ${fmtAmt(runningNet)}
+      </div>`;
+    }
+
     return `<div class="panel" style="margin-bottom:.6rem">
-      <div class="panel-hdr" style="background:${isFuture ? '#f5f8ff' : '#fafafa'}">
+      <div class="panel-hdr" style="background:${bgColor}">
         <span><strong>${p.periodStart}</strong> → <strong>${p.periodEnd}</strong></span>
-        <span class="badge ${isFuture ? 'obligation-tag' : 'approved'}" style="margin-left:auto">${isFuture ? 'Projected' : 'Actual'}</span>
+        <span class="badge ${badgeCls}" style="margin-left:auto">${badgeText}</span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;padding:.75rem 1rem">
         <div>
@@ -1704,24 +2134,27 @@ async function loadCashFlow() {
           <div class="pos" style="font-size:1rem;font-weight:600">${p.paycheckCents ? fmtAmt(p.paycheckCents) : '—'}</div>
         </div>
         <div>
-          <div class="stat-label">${isFuture ? 'Obligations' : 'Actual Spend'}</div>
+          <div class="stat-label">${isActual ? 'Actual Spend' : 'Obligations'}</div>
           <div class="neg" style="font-size:1rem;font-weight:600">
-            ${isFuture
-              ? (p.obligationTotalCents ? fmtAmt(-p.obligationTotalCents) : '—')
-              : fmtAmt(p.actual.expenseCents)}
+            ${isActual
+              ? fmtAmt(p.actual.expenseCents)
+              : (p.obligationTotalCents ? fmtAmt(-p.obligationTotalCents) : '—')}
           </div>
-          ${isFuture && p.obligations.length
-            ? `<div style="font-size:.72rem;color:#888;margin-top:.15rem">${p.obligations.map(o => esc(o.name)).join(', ')}</div>`
+          ${!isActual && p.obligations.length
+            ? `<div style="font-size:.72rem;color:#777;margin-top:.3rem;line-height:1.6">
+                ${p.obligations.map(o => `<div style="display:flex;justify-content:space-between;gap:.5rem"><span>${esc(o.name)}</span><span class="neg">${fmtAmt(-(o.typicalCents??0))}</span></div>`).join('')}
+               </div>`
             : ''}
         </div>
         <div>
           <div class="stat-label">Net</div>
           <div class="${netCls}" style="font-size:1rem;font-weight:600">${net !== null ? fmtAmt(net) : '—'}</div>
-          ${p.actual ? `<div style="font-size:.72rem;color:#888;margin-top:.15rem">${p.actual.txnCount} transactions</div>` : ''}
+          ${savingsLine}
         </div>
       </div>
     </div>`;
-  }).join('');
+  });
+  document.getElementById('cf-periods').innerHTML = rendered.slice().reverse().join('');
 }
 
 /* ─── Assets & Liabilities ─── */
@@ -1994,6 +2427,87 @@ function renderGeneratedCategories(cats) {
   });
 }
 
+/* ─── Settings ─── */
+let settingsRenameId = null;
+
+async function loadSettings() {
+  document.getElementById('settings-accounts').innerHTML = '<div class="empty">Loading…</div>';
+  document.getElementById('settings-rename-panel').style.display = 'none';
+  const accounts = await fetch('/api/accounts').then(r => r.json()).catch(() => []);
+  renderSettingsAccounts(accounts);
+}
+
+function renderSettingsAccounts(accounts) {
+  const el = document.getElementById('settings-accounts');
+  if (!accounts.length) {
+    el.innerHTML = '<div class="empty">No accounts found.</div>';
+    return;
+  }
+  el.innerHTML = accounts.map(a => {
+    const hidden = !!a.isHidden;
+    return `<div style="display:grid;grid-template-columns:1fr 90px 100px 80px 80px 80px;gap:.5rem;padding:.55rem 1rem;border-bottom:1px solid #f5f5f5;align-items:center;font-size:.84rem">
+      <span style="font-weight:500">${esc(a.displayName)}${a.lastFour ? ` <span style="font-size:.72rem;color:#aaa">…${a.lastFour}</span>` : ''}</span>
+      <span style="font-size:.78rem;color:#666">${esc(a.accountType ?? '')}</span>
+      <span class="${a.accountType === 'asset' ? 'pos' : 'neg'}">${fmtDollarsAbs(Math.abs(a.lastKnownBalanceCents ?? 0))}</span>
+      <span style="font-size:.73rem;color:#888">${esc(a.sourceType ?? 'manual')}</span>
+      <span>
+        <button class="btn-sm ${hidden ? '' : 'btn-active'}" style="font-size:.73rem;min-width:52px"
+          data-toggle-hidden="${a.id}" data-hidden="${hidden ? '1' : '0'}">
+          ${hidden ? 'Hidden' : 'Visible'}
+        </button>
+      </span>
+      <span style="display:flex;gap:.3rem">
+        <button class="btn-sm" style="font-size:.72rem" data-rename-account="${a.id}" data-rename-current="${esc(a.displayName)}">Rename</button>
+      </span>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('settings-accounts').addEventListener('click', async e => {
+  // Toggle hidden
+  const toggleId = e.target.dataset.toggleHidden;
+  if (toggleId) {
+    const nowHidden = e.target.dataset.hidden === '1';
+    const res = await fetch(`/api/accounts/${toggleId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isHidden: nowHidden ? 0 : 1 }),
+    });
+    if (res.ok) { showToast(nowHidden ? 'Account visible' : 'Account hidden'); loadSettings(); }
+    return;
+  }
+  // Rename
+  const renameId = e.target.dataset.renameAccount;
+  if (renameId) {
+    settingsRenameId = renameId;
+    document.getElementById('settings-rename-original').textContent = e.target.dataset.renameCurrent;
+    document.getElementById('settings-nickname').value = '';
+    document.getElementById('settings-rename-panel').style.display = '';
+    document.getElementById('settings-nickname').focus();
+  }
+});
+
+document.getElementById('settings-rename-save').addEventListener('click', async () => {
+  if (!settingsRenameId) return;
+  const nickname = document.getElementById('settings-nickname').value.trim();
+  const res = await fetch(`/api/accounts/${settingsRenameId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nickname: nickname || null }),
+  });
+  if (res.ok) {
+    showToast('Account renamed');
+    document.getElementById('settings-rename-panel').style.display = 'none';
+    settingsRenameId = null;
+    loadSettings();
+  }
+});
+
+document.getElementById('settings-rename-cancel').addEventListener('click', () => {
+  document.getElementById('settings-rename-panel').style.display = 'none';
+  settingsRenameId = null;
+});
+
 /* ─── Nav ─── */
 document.getElementById('nav-dashboard').addEventListener('click', () => {
   switchView('dashboard'); loadDashboard();
@@ -2003,6 +2517,12 @@ document.getElementById('nav-commitments').addEventListener('click', () => {
 });
 document.getElementById('nav-cashflow').addEventListener('click', () => {
   switchView('cashflow'); loadCashFlow();
+});
+document.getElementById('view-cashflow').addEventListener('click', e => {
+  const btn = e.target.closest('.cf-period-btn');
+  if (!btn) return;
+  cfPeriods = parseInt(btn.dataset.n);
+  loadCashFlow();
 });
 document.getElementById('nav-forecast').addEventListener('click', () => {
   switchView('forecast'); loadForecast();
@@ -2022,13 +2542,34 @@ document.getElementById('nav-review').addEventListener('click', () => {
 document.getElementById('nav-categories').addEventListener('click', () => {
   switchView('categories'); loadCategories(); loadLLMStatus();
 });
+document.getElementById('nav-settings').addEventListener('click', () => {
+  switchView('settings'); loadSettings();
+});
 
+let _currentView = 'dashboard';
+const _viewLoaders = {
+  dashboard:   () => loadDashboard(),
+  commitments: () => loadCommitments(),
+  cashflow:    () => loadCashFlow(),
+  forecast:    () => loadForecast(),
+  assets:      () => loadAssets(),
+  incexp:      () => loadIncExp(),
+  goals:       () => loadGoals(),
+  review:      () => loadReview(),
+  categories:  () => loadCategories(),
+  settings:    () => loadSettings(),
+};
 function switchView(name) {
-  ['dashboard','commitments','cashflow','forecast','assets','incexp','goals','review','categories'].forEach(v => {
+  _currentView = name;
+  ['dashboard','commitments','cashflow','forecast','assets','incexp','goals','review','categories','settings'].forEach(v => {
     document.getElementById('view-' + v).style.display = v === name ? '' : 'none';
-    document.getElementById('nav-'  + v).classList.toggle('active', v === name);
+    const navEl = document.getElementById('nav-' + v);
+    if (navEl) navEl.classList.toggle('active', v === name);
   });
 }
+document.getElementById('nav-refresh').addEventListener('click', () => {
+  (_viewLoaders[_currentView] ?? (() => {}))();
+});
 
 /* ─── Period nav ─── */
 document.getElementById('prev-period').addEventListener('click', () => {
@@ -2039,6 +2580,11 @@ document.getElementById('prev-period').addEventListener('click', () => {
 document.getElementById('next-period').addEventListener('click', () => {
   if (dashMode === 'week') currentWeek = shiftWeek(currentWeek, +1);
   else currentPeriod = shiftMonth(currentPeriod, +1);
+  loadDashboard();
+});
+document.getElementById('today-btn').addEventListener('click', () => {
+  currentPeriod = todayPeriod();
+  currentWeek   = todayMonday();
   loadDashboard();
 });
 
@@ -2099,6 +2645,7 @@ function addMonths(dateStr, n) {
 }
 
 function fmtAmt(cents) {
+  cents = Math.round(cents ?? 0);
   const neg = cents < 0;
   const abs = Math.abs(cents);
   const d   = Math.floor(abs / 100);
@@ -2107,9 +2654,9 @@ function fmtAmt(cents) {
 }
 
 function fmtDollarsAbs(cents) {
-  const abs = Math.abs(cents);
-  const d   = Math.floor(abs / 100);
-  const c   = String(abs % 100).padStart(2, '0');
+  cents = Math.round(Math.abs(cents ?? 0));
+  const d = Math.floor(cents / 100);
+  const c = String(cents % 100).padStart(2, '0');
   return '$' + d.toLocaleString('en-US') + '.' + c;
 }
 

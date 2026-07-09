@@ -9,13 +9,13 @@ router.get('/cashflow', (req, res) => {
   const periods = Math.min(parseInt(req.query.periods ?? '8', 10), 24);
   const today   = new Date().toISOString().slice(0, 10);
 
-  // Get pay dates spanning past 2 + next N periods
+  // Start ~1 period back so the view is weighted toward the future
   const payDates = db.prepare(`
     SELECT date FROM pay_dates
-    WHERE date >= date(?, '-60 days')
+    WHERE date >= date(?, '-28 days')
     ORDER BY date ASC
     LIMIT ?
-  `).all(today, periods + 5).map(r => r.date);
+  `).all(today, periods + 4).map(r => r.date);
 
   if (payDates.length < 2) {
     return res.json({ periods: [], paycheckCents: null, message: 'No pay dates loaded' });
@@ -34,12 +34,19 @@ router.get('/cashflow', (req, res) => {
 
   const paycheckCents = incomeEst?.cnt >= 2 ? Math.round(incomeEst.avg) : null;
 
-  // Load all upcoming obligations
-  const obligations = db.prepare(`
+  // Load obligations, deduplicating by name+date to handle accidental duplicates
+  const rawObs = db.prepare(`
     SELECT name, date, typicalCents FROM obligations
-    WHERE date >= date(?, '-60 days')
+    WHERE date >= date(?, '-28 days')
     ORDER BY date ASC
   `).all(today);
+  const _seen = new Set();
+  const obligations = rawObs.filter(ob => {
+    const k = ob.name + '|' + ob.date;
+    if (_seen.has(k)) return false;
+    _seen.add(k);
+    return true;
+  });
 
   const result = [];
   for (let i = 0; i < payDates.length - 1 && result.length < periods; i++) {

@@ -78,15 +78,39 @@ router.put('/categories/:id', (req, res) => {
   res.json(cat);
 });
 
-// PUT /api/accounts/:id — set a display nickname (persists across ingest runs).
+// GET /api/accounts — full account list for Settings page (includes hidden)
+router.get('/accounts', (req, res) => {
+  const rows = db.prepare(`
+    SELECT id, COALESCE(nickname, name) AS displayName, name, nickname,
+           accountType, institution, lastFour, lastKnownBalanceCents,
+           isHidden, sourceType
+    FROM accounts ORDER BY accountType, COALESCE(nickname, name)
+  `).all();
+  res.json(rows);
+});
+
+// PUT /api/accounts/:id — update nickname and/or isHidden
 router.put('/accounts/:id', (req, res) => {
-  const { nickname } = req.body;
+  const { nickname, isHidden } = req.body;
   const { id } = req.params;
-  db.prepare(`UPDATE accounts SET nickname=? WHERE id=?`).run(
-    nickname?.trim() || null,  // empty string clears it → falls back to bank name
+  db.prepare(`
+    UPDATE accounts
+    SET nickname  = CASE WHEN ? IS NOT NULL THEN ? ELSE nickname END,
+        isHidden  = CASE WHEN ? IS NOT NULL THEN ? ELSE isHidden END,
+        updatedAt = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    WHERE id = ?
+  `).run(
+    nickname !== undefined ? (nickname?.trim() || null) : null,
+    nickname !== undefined ? (nickname?.trim() || null) : null,
+    isHidden !== undefined ? (isHidden ? 1 : 0) : null,
+    isHidden !== undefined ? (isHidden ? 1 : 0) : null,
     id
   );
-  const acct = db.prepare('SELECT id, COALESCE(nickname, name) AS name, nickname, accountType, lastFour FROM accounts WHERE id=?').get(id);
+  const acct = db.prepare(`
+    SELECT id, COALESCE(nickname, name) AS displayName, name, nickname,
+           accountType, lastFour, lastKnownBalanceCents, isHidden
+    FROM accounts WHERE id=?
+  `).get(id);
   if (!acct) return res.status(404).json({ error: 'not found' });
   res.json(acct);
 });
@@ -103,6 +127,25 @@ router.delete('/accounts/:id', (req, res) => {
   });
   const txnCount = del();
   res.json({ ok: true, deletedTransactions: txnCount });
+});
+
+// GET /api/merchants/monthly-avg?merchant=X — per-calendar-month average spend for a merchant
+router.get('/merchants/monthly-avg', (req, res) => {
+  const { merchant } = req.query;
+  if (!merchant) return res.status(400).json({ error: 'merchant required' });
+  const rows = db.prepare(`
+    SELECT
+      CAST(strftime('%m', postedDate) AS INTEGER) AS month,
+      ROUND(AVG(amountCents))                      AS avgCents,
+      COUNT(*)                                      AS occurrences
+    FROM transactions
+    WHERE (normalizedMerchant = @m OR merchant = @m)
+      AND amountCents < 0
+      AND isTransfer = 0 AND isCreditCardPayment = 0
+    GROUP BY month
+    ORDER BY month
+  `).all({ m: merchant });
+  res.json(rows);
 });
 
 // GET /api/merchants/top?n=50 — top merchants by transaction count (for category assignment)
