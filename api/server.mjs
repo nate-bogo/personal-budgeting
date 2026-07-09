@@ -26,7 +26,7 @@ import cashflowRouter     from './routes/cashflow.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT      = parseInt(process.env.PORT ?? '3000', 10);
-const HOST      = '127.0.0.1';
+const HOST      = '0.0.0.0';
 
 const app = express();
 app.use(express.json());
