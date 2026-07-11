@@ -48,35 +48,57 @@ function detectCreditCardPayment(txn, accountType, catType) {
 let imported = 0;
 let reconciled = 0;
 
+// Prepared once, reused across every row instead of re-parsed per iteration.
+const findAccountStmt   = db.prepare(`SELECT id FROM accounts WHERE sourceType='openbudget' AND sourceAccountId=?`);
+const insertAccountStmt = db.prepare(`
+  INSERT INTO accounts (name, institution, accountType, sourceType, sourceAccountId, lastFour, lastKnownBalanceCents)
+  VALUES (?, ?, ?, 'openbudget', ?, ?, ?)
+`);
+const updateAccountStmt = db.prepare(`
+  UPDATE accounts SET name=?, institution=?, lastFour=?, lastKnownBalanceCents=?,
+    updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+  WHERE id=?
+`);
+const insertTxnStmt = db.prepare(`
+  INSERT INTO transactions
+    (accountId, sourceTransactionId, postedDate, amountCents, merchant, normalizedMerchant,
+     rawDescription, categoryId, suggestedCategoryId, suggestionSource, reviewStatus,
+     isPending, isTransfer, isCreditCardPayment, rawImportData)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`);
+const bumpRuleMatchStmt = db.prepare('UPDATE categorization_rules SET matchCount=matchCount+1 WHERE id=?');
+
 const run = db.transaction(() => {
   // --- accounts ---
+  // accountId keyed by sourceAccountId so the transaction loop below never re-queries it.
+  const accountsById = new Map();
   for (const acct of bundle.accounts) {
-    const existing = db.prepare(
-      `SELECT id FROM accounts WHERE sourceType='openbudget' AND sourceAccountId=?`
-    ).get(acct.sourceAccountId);
+    const existing = findAccountStmt.get(acct.sourceAccountId);
 
     if (!existing) {
-      db.prepare(`
-        INSERT INTO accounts (name, institution, accountType, sourceType, sourceAccountId, lastFour, lastKnownBalanceCents)
-        VALUES (?, ?, ?, 'openbudget', ?, ?, ?)
-      `).run(acct.name, acct.institution ?? null, acct.accountType,
+      const r = insertAccountStmt.run(acct.name, acct.institution ?? null, acct.accountType,
              acct.sourceAccountId, acct.lastFour ?? null, acct.balanceCents ?? 0);
+      accountsById.set(acct.sourceAccountId, { id: r.lastInsertRowid, accountType: acct.accountType });
     } else {
       // Never overwrite a user-set nickname — only update machine-owned fields.
-      db.prepare(`
-        UPDATE accounts SET name=?, institution=?, lastFour=?, lastKnownBalanceCents=?,
-          updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-        WHERE id=?
-      `).run(acct.name, acct.institution ?? null, acct.lastFour ?? null,
+      updateAccountStmt.run(acct.name, acct.institution ?? null, acct.lastFour ?? null,
              acct.balanceCents ?? 0, existing.id);
+      accountsById.set(acct.sourceAccountId, { id: existing.id, accountType: acct.accountType });
+    }
+  }
+
+  // Preload existing transactions for the accounts touched by this bundle so the dedup
+  // check is a Map lookup instead of a query per row.
+  const existingTxns = new Map();
+  for (const { id: accountId } of accountsById.values()) {
+    for (const row of db.prepare('SELECT * FROM transactions WHERE accountId=?').all(accountId)) {
+      existingTxns.set(`${row.accountId}:${row.sourceTransactionId}`, row);
     }
   }
 
   // --- transactions ---
   for (const txn of bundle.transactions) {
-    const acct = db.prepare(
-      `SELECT id, accountType FROM accounts WHERE sourceType='openbudget' AND sourceAccountId=?`
-    ).get(txn.sourceAccountId);
+    const acct = accountsById.get(txn.sourceAccountId);
 
     if (!acct) {
       console.warn(`  warn: unknown account ${txn.sourceAccountId}, skipping ${txn.sourceTransactionId}`);
@@ -84,9 +106,7 @@ const run = db.transaction(() => {
     }
 
     const normalized = normalizeMerchant(txn.merchant ?? txn.rawDescription ?? '');
-    const existing   = db.prepare(
-      `SELECT * FROM transactions WHERE accountId=? AND sourceTransactionId=?`
-    ).get(acct.id, txn.sourceTransactionId);
+    const existing   = existingTxns.get(`${acct.id}:${txn.sourceTransactionId}`);
 
     if (!existing) {
       const match  = applyRules(rules, { ...txn, normalizedMerchant: normalized, accountId: acct.id });
@@ -96,13 +116,7 @@ const run = db.transaction(() => {
       const isCCP  = detectCreditCardPayment(txn, acct.accountType, cat?.type ?? '') ? 1 : 0;
       const status = catId ? 'approved' : 'needsReview';
 
-      db.prepare(`
-        INSERT INTO transactions
-          (accountId, sourceTransactionId, postedDate, amountCents, merchant, normalizedMerchant,
-           rawDescription, categoryId, suggestedCategoryId, suggestionSource, reviewStatus,
-           isPending, isTransfer, isCreditCardPayment, rawImportData)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
+      insertTxnStmt.run(
         acct.id, txn.sourceTransactionId, txn.postedDate, txn.amountCents,
         txn.merchant ?? null, normalized, txn.rawDescription ?? null,
         catId, catId, match ? 'rule' : null,
@@ -111,7 +125,7 @@ const run = db.transaction(() => {
       );
 
       if (match) {
-        db.prepare('UPDATE categorization_rules SET matchCount=matchCount+1 WHERE id=?').run(match.ruleId);
+        bumpRuleMatchStmt.run(match.ruleId);
       }
 
       imported++;

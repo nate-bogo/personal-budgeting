@@ -1,19 +1,12 @@
 import { Router } from 'express';
 import db from '../db.mjs';
+import { formatDollars } from '../../core/money.mjs';
 
 const router = Router();
 
 function addDays(dateStr, n) {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
-function fmtDollars(cents) {
-  const neg = cents < 0;
-  const abs = Math.abs(cents);
-  const d   = Math.floor(abs / 100);
-  const c   = String(abs % 100).padStart(2, '0');
-  return (neg ? '-$' : '$') + d.toLocaleString('en-US') + '.' + c;
 }
 
 router.get('/snapshot', (req, res) => {
@@ -51,7 +44,7 @@ router.get('/snapshot', (req, res) => {
 
   res.json({
     asOf:                today,
-    monthlyDiscretionary: fmtDollars(disc) + '/mo',
+    monthlyDiscretionary: formatDollars(disc) + '/mo',
     discretionaryCents:  disc,
     nextPaycheck,
     topGoal,

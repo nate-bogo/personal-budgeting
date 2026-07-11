@@ -48,6 +48,16 @@ router.get('/cashflow', (req, res) => {
     return true;
   });
 
+  // Pull every transaction that could fall inside a past period in one query, then bucket
+  // in JS below — avoids a separate query per pay period.
+  const rangeEnd = payDates[payDates.length - 1] < today ? payDates[payDates.length - 1] : today;
+  const actualTxns = db.prepare(`
+    SELECT t.postedDate, t.amountCents, t.isTransfer, t.isCreditCardPayment, c.type AS catType
+    FROM transactions t
+    LEFT JOIN categories c ON c.id = t.categoryId
+    WHERE t.postedDate >= ? AND t.postedDate < ?
+  `).all(payDates[0], rangeEnd);
+
   const result = [];
   for (let i = 0; i < payDates.length - 1 && result.length < periods; i++) {
     const start = payDates[i];
@@ -58,22 +68,21 @@ router.get('/cashflow', (req, res) => {
 
     let actual = null;
     if (end <= today) {
-      const row = db.prepare(`
-        SELECT
-          SUM(CASE WHEN t.amountCents > 0 AND c.type='income' THEN t.amountCents ELSE 0 END) AS incomeCents,
-          SUM(CASE WHEN t.amountCents < 0 AND c.type='expense' AND t.isTransfer=0 AND t.isCreditCardPayment=0
-                   THEN t.amountCents ELSE 0 END) AS expenseCents,
-          COUNT(*) AS txnCount
-        FROM transactions t
-        LEFT JOIN categories c ON c.id = t.categoryId
-        WHERE t.postedDate >= ? AND t.postedDate < ?
-      `).get(start, end);
+      let incomeCents = 0, expenseCents = 0, txnCount = 0;
+      for (const t of actualTxns) {
+        if (t.postedDate < start || t.postedDate >= end) continue;
+        txnCount++;
+        if (t.amountCents > 0 && t.catType === 'income') incomeCents += t.amountCents;
+        else if (t.amountCents < 0 && t.catType === 'expense' && !t.isTransfer && !t.isCreditCardPayment) {
+          expenseCents += t.amountCents;
+        }
+      }
 
       actual = {
-        incomeCents:  row?.incomeCents  ?? 0,
-        expenseCents: row?.expenseCents ?? 0,
-        netCents:     (row?.incomeCents ?? 0) + (row?.expenseCents ?? 0),
-        txnCount:     row?.txnCount ?? 0,
+        incomeCents,
+        expenseCents,
+        netCents:     incomeCents + expenseCents,
+        txnCount,
       };
     }
 
