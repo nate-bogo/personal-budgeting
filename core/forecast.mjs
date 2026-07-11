@@ -116,6 +116,10 @@ function projectPaychecksByDates(officialDates, amountCents, todayStr, horizonDa
     .map(d => ({ date: d, amountCents, type: 'income', merchant: 'PAYCHECK' }));
 }
 
+function normalizeName(s) {
+  return (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function buildTimeline(recurringExpenses, projectedPaychecks, obligations, todayStr, horizonDays) {
   const endDate = addDays(todayStr, horizonDays);
   const events  = {};
@@ -127,11 +131,16 @@ function buildTimeline(recurringExpenses, projectedPaychecks, obligations, today
     }
   }
 
+  // Obligations take precedence — suppress auto-detected recurring for any merchant
+  // that the user has explicitly added as an obligation.
+  const obligationMerchants = new Set((obligations ?? []).map(ob => normalizeName(ob.name)));
+
   for (const p of projectedPaychecks) {
     push(p.date, { type: 'income', merchant: p.merchant, amountCents: p.amountCents, source: 'paycheck' });
   }
 
   for (const item of recurringExpenses) {
+    if (obligationMerchants.has(normalizeName(item.merchant))) continue;
     let date = item.nextDate;
     while (date <= todayStr) date = addDays(date, item.intervalDays);
     while (date <= endDate) {
