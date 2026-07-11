@@ -75,6 +75,16 @@ Contains only `CATEGORIZER_API_KEY`. Gitignored. Keep the project on C: so Windo
 
 Phase 0 (ingest spine) → Phase 1 (visibility/dashboard) → Phase 2 (forecast) → Phase 3 (goals waterfall) → Phase 4 (calendar layer) → Phase 5 (phone snapshot + consistency). Each phase ends shippable. See spec §12 for acceptance checks per phase.
 
+## Code review process
+
+When asked to review code, always delegate to a subagent with **read-only** access (Glob, Grep, Read only — no Edit/Write/Bash). The review must check:
+
+- Security vulnerabilities
+- Performance issues
+- Adherence to project patterns and this document / the architecture spec (`personal-financial-planner-plan.md`)
+
+Return findings as a prioritized list with file and line references.
+
 ## What is explicitly out of scope
 
 Tax-line mapping, invoicing, double-entry bookkeeping, money movement, cloud sync of financial data, multi-user, telemetry, public port exposure, auto-committing calendar cost estimates.
