@@ -204,6 +204,35 @@ function findCrunchWindows(timeline, startingBalanceCents, bufferCents) {
   return windows;
 }
 
+// Cumulative balance for every day in the timeline (not just crunch windows) — powers the chart.
+function buildBalanceCurve(timeline, startingBalanceCents) {
+  let balance = startingBalanceCents;
+  return timeline.map(day => {
+    balance += day.netCents;
+    return { date: day.date, balanceCents: balance };
+  });
+}
+
+// Best/worst-case timelines swap each recurring item's amount for its historical min/max,
+// so the balance band shows how much the projection could plausibly move. Fixed items still
+// carry real (if narrow) min/max from detectRecurring, so this applies uniformly. Obligations
+// and paychecks have no variance data and are held at their expected amount in both cases.
+function toCaseVariant(recurringExpenses, which) {
+  return recurringExpenses.map(item => {
+    const amt = which === 'worst' ? item.minAmountCents : item.maxAmountCents;
+    return { ...item, amountCents: amt ?? item.amountCents };
+  });
+}
+
+function buildBalanceRange({ recurringExpenses, projectedPaychecks, obligations, todayDate, horizonDays, currentBalanceCents }) {
+  const worstTimeline = buildTimeline(toCaseVariant(recurringExpenses, 'worst'), projectedPaychecks, obligations, todayDate, horizonDays);
+  const bestTimeline  = buildTimeline(toCaseVariant(recurringExpenses, 'best'),  projectedPaychecks, obligations, todayDate, horizonDays);
+  return {
+    worst: buildBalanceCurve(worstTimeline, currentBalanceCents),
+    best:  buildBalanceCurve(bestTimeline,  currentBalanceCents),
+  };
+}
+
 export function buildForecast({
   transactions,
   paycheckConfig,
@@ -228,11 +257,26 @@ export function buildForecast({
 
   const crunchWindows = findCrunchWindows(timeline, currentBalanceCents, bufferCents);
 
+  const balanceCurve = buildBalanceCurve(timeline, currentBalanceCents);
+  const balanceRange = buildBalanceRange({
+    recurringExpenses, projectedPaychecks, obligations: obligations ?? [], todayDate, horizonDays, currentBalanceCents,
+  });
+
+  // Windows that only appear once variable/seasonal costs land at their historical high —
+  // not a guarantee, but worth a heads-up beyond the expected-case crunchWindows above.
+  const worstTimeline = buildTimeline(toCaseVariant(recurringExpenses, 'worst'), projectedPaychecks, obligations ?? [], todayDate, horizonDays);
+  const expectedCrunchDates = new Set(crunchWindows.map(w => w.startDate));
+  const possibleCrunchWindows = findCrunchWindows(worstTimeline, currentBalanceCents, bufferCents)
+    .filter(w => !expectedCrunchDates.has(w.startDate));
+
   return {
     todayDate,
     horizonDays,
     recurringItems:   allRecurring,
     recurringExpenses,
+    balanceCurve,
+    balanceRange,
+    possibleCrunchWindows,
     projectedPaychecks,
     timeline,
     discretionary,

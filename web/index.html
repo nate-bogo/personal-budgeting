@@ -120,6 +120,44 @@ button.undo-btn:hover{background:#dee2e6}
 .rec-row:last-child{border-bottom:none}
 .rec-hdr{background:#fafafa;font-weight:600;font-size:.77rem;color:#666;border-bottom:1px solid #eee}
 
+/* ── Forecast insights ── */
+.insight-list{display:flex;flex-direction:column;gap:.5rem}
+.insight-card{border-radius:6px;padding:.6rem .85rem;border-left:4px solid #ccc}
+.insight-card .insight-title{font-weight:700;font-size:.83rem;margin-bottom:.15rem}
+.insight-card .insight-detail{font-size:.79rem;color:#555;line-height:1.4}
+.insight-card.sev-critical{border-left-color:#c53030;background:#fef2f2}
+.insight-card.sev-critical .insight-title{color:#9b1c1c}
+.insight-card.sev-warning{border-left-color:#b7791f;background:#fffbeb}
+.insight-card.sev-warning .insight-title{color:#92400e}
+.insight-card.sev-positive{border-left-color:#276749;background:#ecfdf5}
+.insight-card.sev-positive .insight-title{color:#065f46}
+.insight-card.sev-info{border-left-color:#2c5282;background:#eff6ff}
+.insight-card.sev-info .insight-title{color:#1e3a5f}
+
+/* ── Forecast balance chart ── */
+.fc-chart-wrap{position:relative}
+.fc-chart-svg{width:100%;height:auto;display:block}
+.fc-gridline{stroke:#eef0f2;stroke-width:1}
+.fc-axis-label{font-size:9px;fill:#98a2ae;font-family:system-ui,sans-serif}
+.fc-zero-line{stroke:#c3c2b7;stroke-width:1}
+.fc-buffer-line{stroke:#b7791f;stroke-width:1.5;stroke-dasharray:5 3}
+.fc-curve-line{fill:none;stroke:#2c5282;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.fc-band-fill{fill:rgba(44,82,130,.13);stroke:none}
+.fc-crunch-band{fill:rgba(197,48,48,.14)}
+.fc-possible-band{fill:rgba(183,121,31,.08);stroke:rgba(183,121,31,.55);stroke-width:1;stroke-dasharray:4 3}
+.fc-hover-x{stroke:#888;stroke-width:1;stroke-dasharray:2 2}
+.fc-hover-dot{fill:#2c5282;stroke:#fff;stroke-width:2}
+.fc-chart-tooltip{position:absolute;background:#1a365d;color:#fff;padding:.4rem .6rem;border-radius:6px;font-size:.72rem;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2);white-space:nowrap;z-index:20;line-height:1.4}
+.fc-chart-legend{display:flex;flex-wrap:wrap;gap:.9rem;padding:.55rem .25rem 0;font-size:.72rem;color:#666}
+.fc-legend-item{display:flex;align-items:center}
+.fc-legend-swatch{width:14px;height:10px;display:inline-block;border-radius:2px;margin-right:.3rem;vertical-align:middle}
+.fc-legend-dash{width:14px;height:0;border-top:2px dashed #b7791f;margin-right:.3rem;display:inline-block;vertical-align:middle}
+.fc-legend-hatch{border:1px dashed rgba(183,121,31,.6);background:rgba(183,121,31,.08)}
+
+/* ── Forecast category trends ── */
+.trend-row{display:grid;grid-template-columns:130px 1fr 64px 190px;align-items:center;gap:.6rem;padding:.45rem 1rem;border-bottom:1px solid #f8f8f8;font-size:.82rem}
+.trend-row:last-child{border-bottom:none}
+
 /* ── Inline forms ── */
 .inline-form{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.75rem 1rem;border-top:1px solid #f0f0f0;background:#fafffe}
 .form-input{padding:.3rem .6rem;border:1px solid #ccc;border-radius:4px;font-size:.82rem;background:#fff;min-width:80px}
@@ -271,11 +309,36 @@ button.undo-btn:hover{background:#dee2e6}
     </div>
   </div>
 
+  <div class="panel" id="fc-insights-panel">
+    <div class="panel-hdr"><span>Insights</span></div>
+    <div id="fc-insights" style="padding:.75rem"><div class="empty">Loading…</div></div>
+  </div>
+
   <div id="fc-alerts"></div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>90-Day Balance Projection</span></div>
+    <div id="fc-balance-chart" style="padding:.75rem"><div class="empty">Loading…</div></div>
+  </div>
 
   <div class="panel">
     <div class="panel-hdr"><span>90-Day Timeline</span></div>
     <div id="fc-timeline"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>Category Trends</span></div>
+    <div id="fc-cat-trends"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>Savings Rate</span></div>
+    <div id="fc-savings-rate"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div class="panel" id="fc-anomalies-panel">
+    <div class="panel-hdr"><span>Unusual Charges</span></div>
+    <div id="fc-anomalies"><div class="empty">Loading…</div></div>
   </div>
 
   <div class="panel">
@@ -883,13 +946,23 @@ document.getElementById('toggle-week').addEventListener('click', () => {
 });
 
 /* ─── Forecast ─── */
+const FC_LOADING_IDS = ['fc-timeline', 'fc-recurring', 'fc-insights', 'fc-balance-chart', 'fc-cat-trends', 'fc-savings-rate', 'fc-anomalies'];
+
 async function loadForecast() {
-  document.getElementById('fc-timeline').innerHTML  = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-recurring').innerHTML = '<div class="empty">Loading…</div>';
-  document.getElementById('fc-alerts').innerHTML    = '';
+  FC_LOADING_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '<div class="empty">Loading…</div>';
+  });
+  document.getElementById('fc-alerts').innerHTML = '';
 
   const data = await fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null);
-  if (!data) { document.getElementById('fc-timeline').innerHTML = '<div class="empty">Error loading forecast.</div>'; return; }
+  if (!data) {
+    FC_LOADING_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '<div class="empty">Error loading forecast.</div>';
+    });
+    return;
+  }
   renderForecast(data);
 }
 
@@ -960,6 +1033,281 @@ function renderForecast(data) {
         </div>`).join('')}`;
   }
 
+  renderInsights(data.insights);
+  document.getElementById('fc-balance-chart').innerHTML = buildBalanceChart(data);
+  attachChartHover();
+  renderCategoryTrends(data.categoryTrends);
+  renderSavingsRate(data.savingsRate);
+  renderAnomalies(data.anomalies);
+}
+
+/* ─── Forecast: insights feed ─── */
+function renderInsights(insights) {
+  const el = document.getElementById('fc-insights');
+  if (!insights || !insights.length) {
+    el.innerHTML = '<div class="empty">Not enough history yet to generate insights.</div>';
+    return;
+  }
+  const iconFor = s => s === 'critical' ? '⚠' : s === 'warning' ? '⚠' : s === 'positive' ? '✓' : 'ℹ';
+  el.innerHTML = `<div class="insight-list">${insights.map(i => `
+    <div class="insight-card sev-${esc(i.severity)}">
+      <div class="insight-title">${iconFor(i.severity)} ${esc(i.title)}</div>
+      <div class="insight-detail">${esc(i.detail)}</div>
+    </div>`).join('')}</div>`;
+}
+
+/* ─── Forecast: balance projection chart ─── */
+function buildBalanceChart(data) {
+  const curve = data.balanceCurve || [];
+  if (!curve.length) return '<div class="empty">Not enough data to project a balance curve.</div>';
+
+  const rangeBest  = (data.balanceRange && data.balanceRange.best)  || [];
+  const rangeWorst = (data.balanceRange && data.balanceRange.worst) || [];
+  const crunchWindows         = data.crunchWindows || [];
+  const possibleCrunchWindows = data.possibleCrunchWindows || [];
+
+  const N     = curve.length;
+  const dates = curve.map(d => d.date);
+  const vals  = curve.map(d => d.balanceCents);
+  const bestVals  = rangeBest.map(d => d.balanceCents);
+  const worstVals = rangeWorst.map(d => d.balanceCents);
+
+  // Estimate the buffer line from whichever crunch data is available (shortfallCents =
+  // bufferCents - lowestBalanceCents); fall back to the $1,000 server default if there's
+  // no crunch data to derive it from.
+  let bufferCents = 100000;
+  const refWindow = crunchWindows[0] || possibleCrunchWindows[0];
+  if (refWindow) bufferCents = refWindow.lowestBalanceCents + refWindow.shortfallCents;
+
+  const allVals = [...vals, ...bestVals, ...worstVals, bufferCents, 0];
+  let yMin = Math.min(...allVals);
+  let yMax = Math.max(...allVals);
+  if (yMin === yMax) { yMin -= 100; yMax += 100; }
+  const pad = (yMax - yMin) * 0.08;
+  yMin -= pad; yMax += pad;
+
+  const W = 920, H = 280;
+  const margin = { top: 14, right: 16, bottom: 30, left: 96 };
+  const plotW = W - margin.left - margin.right;
+  const plotH = H - margin.top - margin.bottom;
+
+  const xOf = i => margin.left + (N <= 1 ? 0 : (i / (N - 1)) * plotW);
+  const yOf = v => margin.top + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+
+  const linePath = arr => arr.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(v).toFixed(1)}`).join(' ');
+  const curvePath = linePath(vals);
+
+  const bandPath = (bestVals.length && worstVals.length)
+    ? bestVals.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(v).toFixed(1)}`).join(' ')
+      + ' ' + worstVals.slice().reverse().map((v, i) => `L ${xOf(worstVals.length - 1 - i).toFixed(1)} ${yOf(v).toFixed(1)}`).join(' ')
+      + ' Z'
+    : '';
+
+  const dateIndex = new Map(dates.map((d, i) => [d, i]));
+  function bandRects(windows, cls) {
+    return windows.map(w => {
+      const i1 = dateIndex.has(w.startDate) ? dateIndex.get(w.startDate) : 0;
+      const i2 = (w.endDate && dateIndex.has(w.endDate)) ? dateIndex.get(w.endDate) : N - 1;
+      const rx1 = xOf(i1), rx2 = xOf(i2);
+      return `<rect class="${cls}" x="${rx1.toFixed(1)}" y="${margin.top}" width="${Math.max(1, rx2 - rx1).toFixed(1)}" height="${plotH}" />`;
+    }).join('');
+  }
+  const crunchRects   = bandRects(crunchWindows, 'fc-crunch-band');
+  const possibleRects = bandRects(possibleCrunchWindows, 'fc-possible-band');
+
+  const yTicks = [0, 1, 2, 3].map(t => yMin + (t / 3) * (yMax - yMin));
+  const yTickHtml = yTicks.map(v => `
+      <line x1="${margin.left}" y1="${yOf(v).toFixed(1)}" x2="${W - margin.right}" y2="${yOf(v).toFixed(1)}" class="fc-gridline" />
+      <text x="${(margin.left - 8).toFixed(1)}" y="${(yOf(v) + 3).toFixed(1)}" class="fc-axis-label" text-anchor="end">${fmtAmt(v)}</text>
+    `).join('');
+
+  const tickCount = Math.min(6, N);
+  const xTickHtml = Array.from({ length: tickCount }, (_, k) => {
+    const i = Math.round((k / (tickCount - 1 || 1)) * (N - 1));
+    const [, mm, dd] = dates[i].split('-').map(Number);
+    const monthAbbr = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][mm - 1];
+    return `<text x="${xOf(i).toFixed(1)}" y="${H - 8}" class="fc-axis-label" text-anchor="middle">${monthAbbr} ${dd}</text>`;
+  }).join('');
+
+  const zeroLine = (0 > yMin && 0 < yMax)
+    ? `<line x1="${margin.left}" y1="${yOf(0).toFixed(1)}" x2="${W - margin.right}" y2="${yOf(0).toFixed(1)}" class="fc-zero-line" />`
+    : '';
+
+  const bufferLine = `
+      <line x1="${margin.left}" y1="${yOf(bufferCents).toFixed(1)}" x2="${W - margin.right}" y2="${yOf(bufferCents).toFixed(1)}" class="fc-buffer-line" />
+      <text x="${W - margin.right}" y="${(yOf(bufferCents) - 5).toFixed(1)}" class="fc-axis-label" text-anchor="end" style="fill:#b7791f">Buffer ${fmtAmt(bufferCents)}</text>
+    `;
+
+  const ds = {
+    dates: esc(JSON.stringify(dates)), vals: esc(JSON.stringify(vals)),
+    best: esc(JSON.stringify(bestVals)), worst: esc(JSON.stringify(worstVals)),
+  };
+
+  return `
+    <div class="fc-chart-wrap" id="fc-chart-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="fc-chart-svg" id="fc-balance-svg" preserveAspectRatio="xMidYMid meet"
+           data-dates="${ds.dates}" data-vals="${ds.vals}" data-best="${ds.best}" data-worst="${ds.worst}"
+           data-n="${N}" data-view-w="${W}" data-margin-left="${margin.left}" data-margin-top="${margin.top}"
+           data-plot-w="${plotW}" data-plot-h="${plotH}" data-ymin="${yMin}" data-ymax="${yMax}">
+        ${crunchRects}
+        ${possibleRects}
+        ${yTickHtml}
+        ${zeroLine}
+        ${bandPath ? `<path d="${bandPath}" class="fc-band-fill" />` : ''}
+        ${bufferLine}
+        <path d="${curvePath}" class="fc-curve-line" />
+        ${xTickHtml}
+        <g id="fc-hover-layer" style="display:none">
+          <line id="fc-hover-x" x1="0" y1="${margin.top}" x2="0" y2="${margin.top + plotH}" class="fc-hover-x" />
+          <circle id="fc-hover-dot" r="4.5" class="fc-hover-dot" />
+        </g>
+      </svg>
+      <div id="fc-chart-tooltip" class="fc-chart-tooltip" style="display:none"></div>
+      <div class="fc-chart-legend">
+        <span class="fc-legend-item"><span class="fc-legend-swatch" style="background:#2c5282"></span>Projected balance</span>
+        <span class="fc-legend-item"><span class="fc-legend-swatch" style="background:rgba(44,82,130,.2)"></span>Best/worst range</span>
+        <span class="fc-legend-item"><span class="fc-legend-dash"></span>Buffer</span>
+        <span class="fc-legend-item"><span class="fc-legend-swatch" style="background:rgba(197,48,48,.2)"></span>Cash crunch (expected)</span>
+        <span class="fc-legend-item"><span class="fc-legend-swatch fc-legend-hatch"></span>Possible crunch</span>
+      </div>
+    </div>`;
+}
+
+function attachChartHover() {
+  const svg  = document.getElementById('fc-balance-svg');
+  const wrap = document.getElementById('fc-chart-wrap');
+  if (!svg || !wrap) return;
+
+  const ds = svg.dataset;
+  const dates = JSON.parse(ds.dates);
+  const vals  = JSON.parse(ds.vals);
+  const best  = JSON.parse(ds.best);
+  const worst = JSON.parse(ds.worst);
+  const n          = Number(ds.n);
+  const viewW      = Number(ds.viewW);
+  const marginLeft = Number(ds.marginLeft);
+  const marginTop  = Number(ds.marginTop);
+  const plotW      = Number(ds.plotW);
+  const plotH      = Number(ds.plotH);
+  const yMin       = Number(ds.ymin);
+  const yMax       = Number(ds.ymax);
+
+  const hoverLayer = document.getElementById('fc-hover-layer');
+  const hoverX     = document.getElementById('fc-hover-x');
+  const hoverDot   = document.getElementById('fc-hover-dot');
+  const tooltip    = document.getElementById('fc-chart-tooltip');
+  if (!hoverLayer || !hoverX || !hoverDot || !tooltip || !n) return;
+
+  const yFor = v => marginTop + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+
+  function indexAt(clientX) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return 0;
+    const px = (clientX - rect.left) * (viewW / rect.width);
+    const i  = Math.round(((px - marginLeft) / plotW) * (n - 1));
+    return Math.max(0, Math.min(n - 1, i));
+  }
+
+  function show(clientX, clientY) {
+    const i    = indexAt(clientX);
+    const xPix = marginLeft + (n <= 1 ? 0 : (i / (n - 1)) * plotW);
+    const yPix = yFor(vals[i]);
+    hoverLayer.style.display = '';
+    hoverX.setAttribute('x1', xPix); hoverX.setAttribute('x2', xPix);
+    hoverDot.setAttribute('cx', xPix); hoverDot.setAttribute('cy', yPix);
+
+    const wrapRect = wrap.getBoundingClientRect();
+    tooltip.style.display = '';
+    tooltip.style.left = Math.min(Math.max(0, wrapRect.width - 150), Math.max(0, clientX - wrapRect.left + 12)) + 'px';
+    tooltip.style.top  = Math.max(0, clientY - wrapRect.top - 54) + 'px';
+
+    const rangeLine = (best.length && worst.length)
+      ? `<div style="opacity:.8">range ${fmtAmt(worst[i])} – ${fmtAmt(best[i])}</div>`
+      : '';
+    tooltip.innerHTML = `<div style="font-weight:600">${esc(dates[i])}</div><div>${fmtAmt(vals[i])}</div>${rangeLine}`;
+  }
+
+  function hide() {
+    hoverLayer.style.display = 'none';
+    tooltip.style.display = 'none';
+  }
+
+  svg.addEventListener('mousemove', e => show(e.clientX, e.clientY));
+  svg.addEventListener('mouseleave', hide);
+  svg.addEventListener('touchmove', e => { if (e.touches[0]) show(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  svg.addEventListener('touchend', hide);
+}
+
+/* ─── Forecast: category trends ─── */
+function renderCategoryTrends(trends) {
+  const el = document.getElementById('fc-cat-trends');
+  const sig = (trends || []).filter(t => t.significant);
+  if (!sig.length) {
+    el.innerHTML = '<div class="empty">No significant category shifts vs. your 3-month average.</div>';
+    return;
+  }
+  const maxCents = Math.max(...sig.map(t => Math.max(t.recentCents, t.baselineMonthlyAvgCents)), 1);
+  el.innerHTML = sig.map(t => {
+    const pct = Math.round(t.pctChange * 100);
+    const pctTxt = t.baselineMonthlyAvgCents > 0 ? `${pct > 0 ? '+' : ''}${pct}%` : 'new';
+    const dirCls = t.direction === 'up' ? 'neg' : t.direction === 'down' ? 'pos' : '';
+    const arrow  = t.direction === 'up' ? '▲' : t.direction === 'down' ? '▼' : '—';
+    const barColor = t.direction === 'up' ? '#c53030' : t.direction === 'down' ? '#276749' : '#98a2ae';
+    const pctW = Math.min(100, Math.round((t.recentCents / maxCents) * 100));
+    return `<div class="trend-row">
+      <span class="cat-name">${esc(t.categoryName)}</span>
+      <div class="cat-bar-wrap"><div class="cat-bar" style="width:${pctW}%;background:${barColor}"></div></div>
+      <span class="${dirCls}" style="font-weight:700;font-size:.78rem">${arrow} ${pctTxt}</span>
+      <span style="font-size:.78rem;color:#666;text-align:right">${fmtDollarsAbs(t.recentCents)} vs ${fmtDollarsAbs(t.baselineMonthlyAvgCents)}/mo</span>
+    </div>`;
+  }).join('');
+}
+
+/* ─── Forecast: savings rate ─── */
+function renderSavingsRate(sr) {
+  const el = document.getElementById('fc-savings-rate');
+  if (!sr || !sr.history || !sr.history.length) {
+    el.innerHTML = '<div class="empty">Not enough full months of history yet.</div>';
+    return;
+  }
+  const rows = sr.history.map(h => {
+    const rateTxt = h.savingsRate === null ? '—' : `${Math.round(h.savingsRate * 100)}%`;
+    const rateCls = h.savingsRate === null ? '' : (h.savingsRate >= 0 ? 'pos' : 'neg');
+    return `<tr>
+      <td>${periodLabel(h.month)}</td>
+      <td class="pos">${fmtAmt(h.incomeCents)}</td>
+      <td class="neg">${fmtAmt(h.expenseCents)}</td>
+      <td class="${h.savingsCents >= 0 ? 'pos' : 'neg'}">${fmtAmt(h.savingsCents)}</td>
+      <td class="${rateCls}">${rateTxt}</td>
+    </tr>`;
+  }).join('');
+  const avgTxt = sr.trailingAvgRate === null ? '—' : `${Math.round(sr.trailingAvgRate * 100)}%`;
+  el.innerHTML = `<table class="trend-tbl">
+      <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Savings</th><th>Rate</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="padding:.5rem 1rem;font-size:.78rem;color:#666;border-top:1px solid #f0f0f0">Trailing average: <strong>${avgTxt}</strong></div>`;
+}
+
+/* ─── Forecast: anomalies ─── */
+function renderAnomalies(anoms) {
+  const el = document.getElementById('fc-anomalies');
+  if (!anoms || !anoms.length) {
+    el.innerHTML = '<div class="empty">No unusual charges detected in the last 30 days.</div>';
+    return;
+  }
+  const cols = '1.4fr 100px 100px 90px';
+  el.innerHTML = `
+    <div class="rec-row rec-hdr" style="grid-template-columns:${cols}">
+      <span>Merchant</span><span>Date</span><span>Amount</span><span>vs Typical</span>
+    </div>
+    ${anoms.map(a => `
+      <div class="rec-row" style="grid-template-columns:${cols}">
+        <span>${esc(a.merchant)}</span>
+        <span style="color:#555">${esc(a.postedDate)}</span>
+        <span class="neg">${fmtAmt(a.amountCents)}</span>
+        <span class="warn" style="font-weight:600">${a.multiple}x</span>
+      </div>`).join('')}`;
 }
 
 let cmObSort  = { col: 'nextDate', dir: 1 };
