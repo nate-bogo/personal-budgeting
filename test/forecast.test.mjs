@@ -134,6 +134,60 @@ test('single-occurrence merchant is not detected as recurring', () => {
   assert.ok(!hit, 'single-occurrence merchant should not be recurring');
 });
 
+test('balanceCurve tracks cumulative balance across the full timeline', () => {
+  const result = buildForecast({
+    transactions: RENT_TXNS,
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  assert.equal(result.balanceCurve.length, result.timeline.length);
+  const lastDay = result.timeline[result.timeline.length - 1];
+  const lastCurve = result.balanceCurve[result.balanceCurve.length - 1];
+  assert.equal(lastCurve.date, lastDay.date);
+  const expectedTotal = result.timeline.reduce((s, d) => s + d.netCents, 0);
+  assert.equal(lastCurve.balanceCents, 500000 + expectedTotal);
+});
+
+test('balanceRange worst case is never above best case', () => {
+  // Whole Foods has real amount variance (min/max differ), so the band should be non-degenerate.
+  const result = buildForecast({
+    transactions: WF_TXNS,
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  assert.equal(result.balanceRange.best.length, result.balanceRange.worst.length);
+  for (let i = 0; i < result.balanceRange.best.length; i++) {
+    assert.ok(
+      result.balanceRange.worst[i].balanceCents <= result.balanceRange.best[i].balanceCents,
+      `worst case should never exceed best case at ${result.balanceRange.best[i].date}`
+    );
+  }
+});
+
+test('possibleCrunchWindows only includes windows not already in the expected crunchWindows', () => {
+  const result = buildForecast({
+    transactions: RENT_TXNS,
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [],
+    currentBalanceCents: 156340,
+    horizonDays: 90,
+    bufferCents: 100000,
+    todayDate: TODAY,
+  });
+  const expectedDates = new Set(result.crunchWindows.map(w => w.startDate));
+  for (const w of result.possibleCrunchWindows) {
+    assert.ok(!expectedDates.has(w.startDate), 'possible crunch windows should not duplicate expected ones');
+  }
+});
+
 test('transfers and credit-card payments excluded from recurring detection', () => {
   const xferTxns = [
     { normalizedMerchant: 'SAVINGS XFER', merchant: 'SAVINGS XFER',

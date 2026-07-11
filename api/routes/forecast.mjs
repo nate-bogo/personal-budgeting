@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import db from '../db.mjs';
 import { buildForecast } from '../../core/forecast.mjs';
+import { computeCategoryTrends, computeSavingsRateHistory, detectAnomalies, buildInsights } from '../../core/insights.mjs';
 
 const router = Router();
 
@@ -13,7 +14,9 @@ router.get('/forecast', (req, res) => {
   const horizonDays = parseInt(req.query.days ?? S['forecast.horizonDays'] ?? '90', 10);
   const bufferCents = parseInt(S['buffer.starterCents'] ?? '100000', 10);
 
-  const transactions = db.prepare(`
+  // 180-day lookback: recurring detection wants ~6mo of history; trend/savings-rate/anomaly
+  // analysis only look back 120 days, so this single query covers all of it.
+  const recurringTxns = db.prepare(`
     SELECT normalizedMerchant, merchant, amountCents, postedDate,
            categoryId, isTransfer, isCreditCardPayment, isPending
     FROM transactions
@@ -21,6 +24,18 @@ router.get('/forecast', (req, res) => {
       AND isTransfer = 0
       AND isCreditCardPayment = 0
     ORDER BY postedDate ASC
+  `).all(today);
+
+  // Insights need category name/type and unfiltered transfer/CC-payment flags (savings rate and
+  // anomaly detection both need to see — and then exclude — those rows themselves).
+  const insightTxns = db.prepare(`
+    SELECT t.id, t.normalizedMerchant, t.merchant, t.amountCents, t.postedDate,
+           t.categoryId, t.isTransfer, t.isCreditCardPayment, t.isPending,
+           c.name AS categoryName, c.type AS categoryType
+    FROM transactions t
+    LEFT JOIN categories c ON c.id = t.categoryId
+    WHERE t.postedDate >= date(?, '-180 days')
+    ORDER BY t.postedDate ASC
   `).all(today);
 
   const obligations = db.prepare(`
@@ -40,7 +55,7 @@ router.get('/forecast', (req, res) => {
   ).all(today);
 
   const result = buildForecast({
-    transactions,
+    transactions: recurringTxns,
     paycheckConfig: {
       anchorDate:  S['paycheck.anchorDate'] ?? today,
       amountCents: parseInt(S['paycheck.amountCents'] ?? '0', 10),
@@ -54,12 +69,28 @@ router.get('/forecast', (req, res) => {
     todayDate: today,
   });
 
+  const categoryTrends = computeCategoryTrends(insightTxns, today);
+  const savingsRate    = computeSavingsRateHistory(insightTxns, today, 6);
+  const anomalies      = detectAnomalies(insightTxns, today);
+
+  const insights = buildInsights({
+    discretionary: result.discretionary,
+    crunchWindows: result.crunchWindows,
+    possibleCrunchWindows: result.possibleCrunchWindows,
+    categoryTrends,
+    savingsRate,
+    anomalies,
+    recurringExpenses: result.recurringExpenses,
+  });
+
+  const payload = { ...result, categoryTrends, savingsRate, anomalies, insights };
+
   db.prepare(`
     INSERT INTO forecast_snapshots (discretionaryMonthlyCents, payloadJSON)
     VALUES (?, ?)
-  `).run(result.discretionary.monthlyDiscretionaryCents, JSON.stringify(result));
+  `).run(result.discretionary.monthlyDiscretionaryCents, JSON.stringify(payload));
 
-  res.json(result);
+  res.json(payload);
 });
 
 export default router;
