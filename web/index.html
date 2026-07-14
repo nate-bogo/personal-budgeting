@@ -217,9 +217,11 @@ button.undo-btn:hover{background:#dee2e6}
 <!-- ── DASHBOARD VIEW ── -->
 <div id="view-dashboard">
   <div class="period-nav">
+    <button class="arrow" id="prev-year">«</button>
     <button class="arrow" id="prev-period">‹</button>
     <span id="period-label"></span>
     <button class="arrow" id="next-period">›</button>
+    <button class="arrow" id="next-year">»</button>
     <button id="today-btn" style="display:none;font-size:.75rem;padding:.2rem .55rem;border:1px solid #ccc;border-radius:12px;background:#fff;cursor:pointer;color:#555" onmouseover="this.style.background='#f0f0f0'" onmouseout="this.style.background='#fff'">Today</button>
     <div class="view-toggle">
       <button class="vt-btn active" id="toggle-month">Month</button>
@@ -239,6 +241,7 @@ button.undo-btn:hover{background:#dee2e6}
     <div class="stat">
       <div class="stat-label">Expenses</div>
       <div class="stat-value neg" id="val-expenses">—</div>
+      <div class="stat-sub" id="val-expense-sub" style="display:none"></div>
     </div>
   </div>
   <div class="acct-row" id="acct-row"></div>
@@ -458,7 +461,10 @@ button.undo-btn:hover{background:#dee2e6}
   <div class="panel">
     <div class="panel-hdr">
       <span>Obligations</span>
-      <button class="btn-sm" id="btn-add-ob">+ Add</button>
+      <div style="display:flex;gap:.35rem">
+        <button class="btn-sm" id="btn-reconcile-ob" title="Auto-match obligations to transactions by merchant name">Reconcile</button>
+        <button class="btn-sm" id="btn-add-ob">+ Add</button>
+      </div>
     </div>
     <div style="padding:.35rem 1rem;font-size:.78rem;color:#888;border-bottom:1px solid #f0f0f0">
       Fixed recurring payments you manage manually — rent, loan payments, subscriptions you know are coming.
@@ -466,6 +472,9 @@ button.undo-btn:hover{background:#dee2e6}
     <div id="add-ob-form" style="display:none;border-bottom:1px solid #f0f0f0;padding:.75rem 1rem;background:#fafffe">
       <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start">
         <input type="text"   id="ob-name"   placeholder="Name (e.g. Rent, Student Loan)" class="form-input" style="min-width:160px;flex:1" />
+        <select id="ob-cat" class="form-input" style="min-width:130px">
+          <option value="">Category…</option>
+        </select>
         <div>
           <input type="date" id="ob-date" class="form-input" title="Next due date" />
           <div style="font-size:.7rem;color:#888;margin-top:.15rem;padding:0 .1rem">Next due date</div>
@@ -596,29 +605,15 @@ button.undo-btn:hover{background:#dee2e6}
       <div class="stat-label">Net Worth</div>
       <div class="stat-value" id="al-nw">—</div>
     </div>
+    <div class="stat" id="al-ytd-card" style="display:none">
+      <div class="stat-label">YTD Change</div>
+      <div class="stat-value" id="al-ytd">—</div>
+    </div>
   </div>
   <div class="panel">
     <div class="panel-hdr">
       <span>Assets</span>
       <button class="btn-sm" id="btn-add-asset">+ Add Asset</button>
-    </div>
-    <div id="add-asset-form" style="display:none">
-      <div class="inline-form">
-        <input type="text"   id="asset-name"    placeholder="Name (e.g. 401k, Pension)" class="form-input" style="min-width:160px" />
-        <select id="asset-type" class="form-input">
-          <option value="retirement">Retirement (401k/IRA)</option>
-          <option value="pension">Pension</option>
-          <option value="real_estate">Real Estate</option>
-          <option value="savings">Savings</option>
-          <option value="other">Other</option>
-        </select>
-        <input type="number" id="asset-balance" placeholder="Value ($)" class="form-input" style="width:120px" step="1" min="0" />
-        <button class="btn-primary" id="asset-save">Add</button>
-        <button class="btn-sec"     id="asset-cancel">Cancel</button>
-      </div>
-    </div>
-    <div class="ob-row ob-hdr" style="grid-template-columns:1fr 120px 80px 40px">
-      <span>Name</span><span>Value</span><span>Type</span><span></span>
     </div>
     <div id="assets-list"><div class="empty">No manual assets. Bank accounts appear automatically once connected.</div></div>
   </div>
@@ -626,22 +621,6 @@ button.undo-btn:hover{background:#dee2e6}
     <div class="panel-hdr">
       <span>Liabilities</span>
       <button class="btn-sm" id="btn-add-liability">+ Add Liability</button>
-    </div>
-    <div id="add-liability-form" style="display:none">
-      <div class="inline-form">
-        <input type="text"   id="liab-name"    placeholder="Name (e.g. Student Loan)" class="form-input" style="min-width:160px" />
-        <select id="liab-type" class="form-input">
-          <option value="loan">Loan</option>
-          <option value="mortgage">Mortgage</option>
-          <option value="other">Other</option>
-        </select>
-        <input type="number" id="liab-balance" placeholder="Balance ($)" class="form-input" style="width:120px" step="1" min="0" />
-        <button class="btn-primary" id="liab-save">Add</button>
-        <button class="btn-sec"     id="liab-cancel">Cancel</button>
-      </div>
-    </div>
-    <div class="ob-row ob-hdr" style="grid-template-columns:1fr 120px 80px 40px">
-      <span>Name</span><span>Balance</span><span>Type</span><span></span>
     </div>
     <div id="liabilities-list"><div class="empty">No manual liabilities. Credit cards and loans appear automatically once connected.</div></div>
   </div>
@@ -712,12 +691,125 @@ button.undo-btn:hover{background:#dee2e6}
   </div>
 </div>
 
+<!-- ── ASSET / LIABILITY MODAL ── -->
+<div id="asset-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:12px;padding:1.5rem;width:min(540px,95vw);max-height:88vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.1rem">
+      <h3 id="asset-modal-title" style="font-size:1rem;font-weight:600;margin:0">Add Asset</h3>
+      <button id="asset-modal-close" style="background:none;border:none;cursor:pointer;font-size:1.1rem;color:#999;line-height:1">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:.75rem">
+      <!-- Common fields -->
+      <div id="am-name-row" style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <input type="text" id="am-name" placeholder="Name (e.g. Ally HYSA, NYCERS Pension)" class="form-input" style="flex:1;min-width:160px" />
+        <select id="am-subtype" class="form-input" style="min-width:140px"></select>
+      </div>
+      <div id="am-balance-row" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+        <div style="flex:1">
+          <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Current Balance / Value ($)</div>
+          <input type="number" id="am-balance" placeholder="0.00" class="form-input" style="width:100%" step="0.01" min="0" />
+        </div>
+        <!-- Asset only -->
+        <div id="am-return-wrap" style="flex:1">
+          <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Expected Annual Return (%)</div>
+          <input type="number" id="am-return" placeholder="e.g. 7.0" class="form-input" style="width:100%" step="0.01" min="0" max="100" />
+        </div>
+        <!-- Liability only -->
+        <div id="am-rate-wrap" style="flex:1;display:none">
+          <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Interest Rate (%)</div>
+          <input type="number" id="am-rate" placeholder="e.g. 6.99" class="form-input" style="width:100%" step="0.01" min="0" max="100" />
+        </div>
+      </div>
+      <!-- Asset-only fields -->
+      <div id="am-asset-fields">
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <div style="flex:1">
+            <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Annual Contribution ($)</div>
+            <input type="number" id="am-contrib" placeholder="0" class="form-input" style="width:100%" step="0.01" min="0" />
+          </div>
+          <div style="flex:1">
+            <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Employer Contribution ($)</div>
+            <input type="number" id="am-employer-contrib" placeholder="0" class="form-input" style="width:100%" step="0.01" min="0" />
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:.4rem;font-size:.83rem;margin-top:.4rem;cursor:pointer">
+          <input type="checkbox" id="am-pretax" />
+          Pre-tax account (457b, pension, traditional IRA, 403b) — contributions reduce taxable income
+        </label>
+      </div>
+      <!-- Liability-only fields -->
+      <div id="am-liab-fields" style="display:none">
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <div style="flex:1">
+            <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Term (months)</div>
+            <input type="number" id="am-term" placeholder="e.g. 360" class="form-input" style="width:100%" step="1" min="1" />
+          </div>
+          <div style="flex:1">
+            <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Minimum Payment ($)</div>
+            <input type="number" id="am-minpmt" placeholder="0.00" class="form-input" style="width:100%" step="0.01" min="0" />
+          </div>
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+          <div style="flex:1">
+            <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Original Balance ($)</div>
+            <input type="number" id="am-original" placeholder="0" class="form-input" style="width:100%" step="0.01" min="0" />
+          </div>
+          <div style="flex:1">
+            <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Origination Date</div>
+            <input type="date" id="am-origdate" class="form-input" style="width:100%" />
+          </div>
+        </div>
+      </div>
+      <!-- Notes -->
+      <div id="am-notes-row">
+        <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Notes (optional)</div>
+        <input type="text" id="am-notes" placeholder="e.g. Vanguard target date 2055" class="form-input" style="width:100%" />
+      </div>
+    </div>
+    <div style="display:flex;gap:.5rem;margin-top:1.1rem;justify-content:flex-end">
+      <button class="btn-sec" id="asset-modal-cancel">Cancel</button>
+      <button class="btn-primary" id="asset-modal-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── BALANCE LOG MODAL ── -->
+<div id="bal-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:12px;padding:1.5rem;width:min(380px,95vw);box-shadow:0 8px 40px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+      <h3 id="bal-modal-title" style="font-size:1rem;font-weight:600;margin:0">Log Balance</h3>
+      <button id="bal-modal-close" style="background:none;border:none;cursor:pointer;font-size:1.1rem;color:#999">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:.65rem">
+      <div>
+        <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Date</div>
+        <input type="date" id="bal-date" class="form-input" style="width:100%" />
+      </div>
+      <div>
+        <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Balance / Value ($)</div>
+        <input type="number" id="bal-amount" placeholder="0.00" class="form-input" style="width:100%" step="0.01" min="0" />
+      </div>
+      <div>
+        <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Notes (optional)</div>
+        <input type="text" id="bal-notes" placeholder="" class="form-input" style="width:100%" />
+      </div>
+      <!-- Recent history -->
+      <div id="bal-history-list" style="font-size:.78rem;color:#555;max-height:140px;overflow-y:auto"></div>
+    </div>
+    <div style="display:flex;gap:.5rem;margin-top:1rem;justify-content:flex-end">
+      <button class="btn-sec" id="bal-modal-cancel">Cancel</button>
+      <button class="btn-primary" id="bal-modal-save">Log Balance</button>
+    </div>
+  </div>
+</div>
+
 </main>
 
 <script>
 /* ─── State ─── */
 let currentPeriod = todayPeriod();
 let currentWeek   = todayMonday();
+let earliestPeriod = null; // YYYY-MM of oldest transaction, set on first dashboard load
 let iePeriod      = todayPeriod();
 let dashMode      = 'month';
 let transactions  = [];
@@ -759,6 +851,10 @@ function renderDashboard(data) {
   document.getElementById('trend-label').textContent = isWeek ? 'Weekly Trend (8 weeks)' : 'Monthly Trend';
   const onToday = isWeek ? (currentWeek === todayMonday()) : (currentPeriod === todayPeriod());
   document.getElementById('today-btn').style.display = onToday ? 'none' : '';
+  if (data.earliestPeriod) earliestPeriod = data.earliestPeriod;
+  const atEarliest = earliestPeriod && !isWeek && currentPeriod <= earliestPeriod;
+  document.getElementById('prev-period').disabled = !!atEarliest;
+  document.getElementById('prev-year').disabled   = !!atEarliest;
 
   const surplus = data.discretionaryCents;
   document.getElementById('val-surplus').textContent  = fmtAmt(surplus);
@@ -766,6 +862,13 @@ function renderDashboard(data) {
   document.getElementById('surplus-card').className   = 'stat surplus' + (surplus < 0 ? ' deficit' : '');
   document.getElementById('val-income').textContent   = fmtAmt(data.incomeCents);
   document.getElementById('val-expenses').textContent = fmtAmt(data.expenseCents);
+  const expSub = document.getElementById('val-expense-sub');
+  if (data.unmatchedObligationCents > 0) {
+    expSub.textContent = `${fmtAmt(data.txnExpenseCents)} transactions · ${fmtDollarsAbs(data.unmatchedObligationCents)} obligations`;
+    expSub.style.display = '';
+  } else {
+    expSub.style.display = 'none';
+  }
 
   const unrev = document.getElementById('val-unreviewed');
   if (data.uncategorizedCents < 0) {
@@ -978,13 +1081,13 @@ function renderObligationsWithData(obs) {
     return cmObSort.dir * (aVal < bVal ? -1 : aVal > bVal ? 1 : 0);
   });
   el.innerHTML = sorted.map(ob => `
-    <div style="display:grid;grid-template-columns:1fr 120px 110px 150px auto;gap:.5rem;padding:.55rem 1rem;border-bottom:1px solid #f5f5f5;align-items:center;font-size:.85rem">
-      <span style="font-weight:500">${esc(ob.name)}</span>
+    <div style="display:grid;grid-template-columns:1fr 120px 110px auto auto;gap:.5rem;padding:.55rem 1rem;border-bottom:1px solid #f5f5f5;align-items:center;font-size:.85rem">
+      <span style="font-weight:500">${esc(ob.name)}${ob.categoryName ? `<span class="badge" style="background:#e8f5e9;color:#2e7d32;margin-left:.35rem;font-size:.68rem">${esc(ob.categoryName)}</span>` : ''}</span>
       <span style="color:#555">${ob.nextDate}</span>
       <span class="neg">${ob.typicalCents ? fmtDollarsAbs(ob.typicalCents) : '—'}</span>
       <span style="font-size:.78rem;color:#888">${ob.scheduledCount} upcoming (thru ${ob.lastScheduledDate ?? '?'})</span>
       <span style="display:flex;gap:.25rem;flex-wrap:nowrap">
-        <button class="btn-sm" style="font-size:.72rem" data-ob-edit="${esc(ob.name)}" data-ob-date="${ob.nextDate}" data-ob-cents="${ob.typicalCents ?? ''}">Edit</button>
+        <button class="btn-sm" style="font-size:.72rem" data-ob-edit="${esc(ob.name)}" data-ob-date="${ob.nextDate}" data-ob-cents="${ob.typicalCents ?? ''}" data-ob-cat-id="${ob.categoryId ?? ''}">Edit</button>
         <button class="btn-danger" style="font-size:.72rem" data-ob-name="${esc(ob.name)}">Remove All</button>
       </span>
     </div>`).join('');
@@ -1631,6 +1734,7 @@ document.getElementById('ob-use-monthly-avg').addEventListener('change', async f
     : `Full 12-month history found.`;
 });
 document.getElementById('btn-add-ob').addEventListener('click', () => {
+  obPopulateCatSelect();
   document.getElementById('add-ob-form').style.display = '';
   document.getElementById('ob-name').focus();
 });
@@ -1640,6 +1744,7 @@ document.getElementById('ob-cancel').addEventListener('click', () => {
   document.getElementById('ob-name').value    = '';
   document.getElementById('ob-date').value    = '';
   document.getElementById('ob-amount').value  = '';
+  document.getElementById('ob-cat').value     = '';
   document.getElementById('ob-save').textContent = 'Save';
   document.getElementById('ob-repeat').closest('label').style.display = '';
   document.getElementById('add-ob-form').style.display = 'none';
@@ -1666,11 +1771,13 @@ document.getElementById('ob-save').addEventListener('click', async () => {
 
   if (!name || !date) return alert('Name and next due date are required.');
 
+  const categoryId = parseInt(document.getElementById('ob-cat').value) || null;
+
   // Edit mode — update all future occurrences
   if (obEditingName) {
     const body = obSplitBy
-      ? { name, splitBy: obSplitBy }
-      : { name, typicalCents: cents || null };
+      ? { name, splitBy: obSplitBy, categoryId }
+      : { name, typicalCents: cents || null, categoryId };
     const res = await fetch(`/api/obligations/by-name?name=${encodeURIComponent(obEditingName)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -1716,7 +1823,7 @@ document.getElementById('ob-save').addEventListener('click', async () => {
     await fetch('/api/obligations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, date: d, typicalCents }),
+      body: JSON.stringify({ name, date: d, typicalCents, categoryId }),
     });
   }
 
@@ -1743,10 +1850,13 @@ document.getElementById('fc-obligations').addEventListener('click', async e => {
   const editName = e.target.dataset.obEdit;
   if (editName) {
     obEditingName = editName;
+    obPopulateCatSelect();
     document.getElementById('ob-name').value   = editName;
     document.getElementById('ob-date').value   = e.target.dataset.obDate ?? '';
     const cents = parseInt(e.target.dataset.obCents) || 0;
     document.getElementById('ob-amount').value = cents ? (cents / 100).toFixed(2) : '';
+    const catId = e.target.dataset.obCatId;
+    document.getElementById('ob-cat').value    = catId ?? '';
     // Hide repeat controls — editing updates existing rows, not generating new ones
     document.getElementById('ob-repeat').checked = false;
     document.getElementById('ob-repeat-opts').style.display = 'none';
@@ -1999,6 +2109,28 @@ document.getElementById('btn-undo-dismiss').addEventListener('click', () => {
 });
 
 /* ─── Commitments ─── */
+
+function obPopulateCatSelect() {
+  const sel = document.getElementById('ob-cat');
+  const expCats = (categories.length ? categories : allCategories).filter(c => c.type === 'expense');
+  sel.innerHTML = '<option value="">Category…</option>'
+    + expCats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+}
+
+document.getElementById('btn-reconcile-ob').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-reconcile-ob');
+  btn.disabled = true;
+  btn.textContent = 'Reconciling…';
+  try {
+    const res = await fetch('/api/reconcile', { method: 'POST' });
+    const data = await res.json();
+    showToast(`Reconciled: ${data.applied} transaction${data.applied !== 1 ? 's' : ''} linked to obligations`);
+    loadCommitments();
+    loadDashboard();
+  } catch { showToast('Reconcile failed'); }
+  finally { btn.disabled = false; btn.textContent = 'Reconcile'; }
+});
+
 function cmAddDays(dateStr, n) {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
@@ -2158,6 +2290,100 @@ async function loadCashFlow() {
 }
 
 /* ─── Assets & Liabilities ─── */
+/* ─── Assets & Liabilities ─── */
+const ASSET_SUBTYPES = [
+  { v:'checking',        l:'Checking' },
+  { v:'savings',         l:'Savings / HYSA' },
+  { v:'brokerage',       l:'Brokerage' },
+  { v:'ira_traditional', l:'Traditional IRA', pretax:true },
+  { v:'ira_roth',        l:'Roth IRA' },
+  { v:'401k',            l:'401(k)', pretax:true },
+  { v:'403b',            l:'403(b)', pretax:true },
+  { v:'457b',            l:'457(b)', pretax:true },
+  { v:'pension',         l:'Pension', pretax:true },
+  { v:'real_estate',     l:'Real Estate' },
+  { v:'other',           l:'Other Asset' },
+];
+const LIAB_SUBTYPES = [
+  { v:'mortgage',      l:'Mortgage' },
+  { v:'student_loan',  l:'Student Loan' },
+  { v:'auto_loan',     l:'Auto Loan' },
+  { v:'personal_loan', l:'Personal Loan' },
+  { v:'credit_card',   l:'Credit Card' },
+  { v:'other',         l:'Other Liability' },
+];
+
+let amEditingId     = null; // asset modal: id of entry being edited, or null for add
+let amIsLiability   = false;
+let amIsBankAccount = false; // true when editing a connected bank account (metadata only)
+let balEditingId    = null; // balance log modal: which asset
+
+function fmtRate(bps) {
+  if (!bps && bps !== 0) return null;
+  const pct = bps / 100;
+  return pct % 1 === 0 ? pct.toFixed(0) + '%' : pct.toFixed(2) + '%';
+}
+
+function fmtTerm(months) {
+  if (!months) return null;
+  return months >= 12 ? `${Math.round(months/12)}yr` : `${months}mo`;
+}
+
+function renderAssetRow(a, isManual, isLiability) {
+  const balance  = isManual ? a.balanceCents : Math.abs(a.lastKnownBalanceCents ?? 0);
+  const balClass = isLiability ? 'neg' : 'pos';
+
+  // Label: prefer subtype lookup, then institution for bank accounts, then nothing
+  const subtypeLabel = a.accountSubtype
+    ? ([...ASSET_SUBTYPES, ...LIAB_SUBTYPES].find(s => s.v === a.accountSubtype)?.l ?? a.accountSubtype)
+    : null;
+  const subLabel = subtypeLabel ?? (isManual ? (a.assetType ?? '') : (a.institution ?? ''));
+
+  // Metadata pills
+  const pills = [];
+  if (a.isPretax) pills.push(`<span style="font-size:.65rem;background:#e6f4ea;color:#276749;padding:.1rem .35rem;border-radius:8px;font-weight:600">Pre-tax</span>`);
+  if (a.interestRateBps) pills.push(`<span style="font-size:.7rem;color:#c05;font-weight:500">${fmtRate(a.interestRateBps)} APR</span>`);
+  if (a.expectedReturnBps) pills.push(`<span style="font-size:.7rem;color:#276749;font-weight:500">${fmtRate(a.expectedReturnBps)} return</span>`);
+  if (a.termMonths) pills.push(`<span style="font-size:.7rem;color:#888">${fmtTerm(a.termMonths)} term</span>`);
+  if (a.minimumPaymentCents) pills.push(`<span style="font-size:.7rem;color:#888">min ${fmtDollarsAbs(a.minimumPaymentCents)}/mo</span>`);
+  if (a.annualContributionCents) pills.push(`<span style="font-size:.7rem;color:#555">${fmtDollarsAbs(a.annualContributionCents)}/yr contrib</span>`);
+  if (a.employerContributionCents) pills.push(`<span style="font-size:.7rem;color:#276749">${fmtDollarsAbs(a.employerContributionCents)}/yr match</span>`);
+
+  // YTD change (manual assets with logged history)
+  let ytdHtml = '';
+  if (isManual && a.ytdStartCents != null) {
+    const ytd = isLiability ? (a.ytdStartCents - a.balanceCents) : (a.balanceCents - a.ytdStartCents);
+    const sign = ytd >= 0 ? '+' : '';
+    ytdHtml = `<span style="font-size:.7rem;color:${ytd >= 0 ? '#276749' : '#c05'};font-weight:500">${sign}${fmtDollarsAbs(Math.abs(ytd))} YTD</span>`;
+  }
+
+  // Edit button for manual entries (full edit); metadata button for connected accounts
+  const actions = isManual
+    ? `<span style="display:flex;gap:.2rem;flex-wrap:nowrap">
+        <button class="btn-sm" data-log-bal="${a.id}" style="font-size:.68rem" title="Log a balance snapshot">$ Log</button>
+        <button class="btn-sm" data-edit-asset="${a.id}" style="font-size:.68rem">Edit</button>
+        <button class="btn-danger" data-delete-asset="${a.id}" style="font-size:.68rem">✕</button>
+       </span>`
+    : `<button class="btn-sm" data-edit-bank="${a.id}" data-bank-liab="${isLiability ? 1 : 0}" style="font-size:.68rem">Edit</button>`;
+
+  return `<div style="padding:.6rem 1rem;border-bottom:1px solid #f5f5f5">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:500;font-size:.88rem">${esc(a.name)}${a.lastFour ? ` <span style="font-size:.7rem;color:#aaa">··${a.lastFour}</span>` : ''}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:.3rem .5rem;margin-top:.2rem;align-items:center">
+          ${subLabel ? `<span style="font-size:.72rem;color:#888">${esc(subLabel)}</span>` : ''}
+          ${pills.join('')}
+          ${ytdHtml}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:.3rem">
+        <span class="${balClass}" style="font-weight:600;font-size:.95rem">${fmtDollarsAbs(balance)}</span>
+        ${actions}
+      </div>
+    </div>
+  </div>`;
+}
+
 async function loadAssets() {
   const data = await fetch('/api/assets').then(r => r.json()).catch(() => null);
   if (!data) return;
@@ -2167,87 +2393,266 @@ async function loadAssets() {
   document.getElementById('al-nw').className = 'stat-value ' + (data.netWorthCents >= 0 ? 'pos' : 'neg');
   document.getElementById('al-nw-card').className = 'stat surplus' + (data.netWorthCents < 0 ? ' deficit' : '');
 
-  const LIAB_TYPES = new Set(['credit', 'loan', 'mortgage', 'creditCard']);
-  const renderRow = (a, isManual) => `
-    <div class="ob-row" style="grid-template-columns:1fr 120px 80px 40px">
-      <span>${esc(a.name)}${a.lastFour ? ` <span style="font-size:.7rem;color:#aaa">${a.lastFour}</span>` : ''}</span>
-      <span class="${isManual && a.isLiability ? 'neg' : 'pos'}">${fmtDollarsAbs(isManual ? a.balanceCents : Math.abs(a.lastKnownBalanceCents ?? 0))}</span>
-      <span style="font-size:.75rem;color:#888">${esc(isManual ? (a.assetType ?? '') : (a.accountType ?? ''))}</span>
-      <span>${isManual ? `<button class="btn-danger" data-delete-asset="${a.id}" style="font-size:.72rem">✕</button>` : ''}</span>
-    </div>`;
+  if (data.ytdChangeCents != null) {
+    const ytdEl = document.getElementById('al-ytd');
+    const sign  = data.ytdChangeCents >= 0 ? '+' : '';
+    ytdEl.textContent = sign + fmtAmt(data.ytdChangeCents);
+    ytdEl.className   = 'stat-value ' + (data.ytdChangeCents >= 0 ? 'pos' : 'neg');
+    document.getElementById('al-ytd-card').style.display = '';
+  }
 
   const assetsEl = document.getElementById('assets-list');
-  const allA = [...data.bankAssets.map(a => ({...a, _manual:false})), ...data.manualAssets.map(a => ({...a, _manual:true}))];
-  assetsEl.innerHTML = allA.length ? allA.map(a => renderRow(a, a._manual)).join('') : '<div class="empty">No assets yet.</div>';
+  const allA = [
+    ...data.bankAssets.map(a => ({...a, _manual:false})),
+    ...data.manualAssets.map(a => ({...a, _manual:true})),
+  ];
+  assetsEl.innerHTML = allA.length
+    ? allA.map(a => renderAssetRow(a, a._manual, false)).join('')
+    : '<div class="empty">No assets yet.</div>';
 
   const liabEl = document.getElementById('liabilities-list');
-  const allL = [...data.bankLiabilities.map(a => ({...a, _manual:false})), ...data.manualLiabilities.map(a => ({...a, _manual:true}))];
-  liabEl.innerHTML = allL.length ? allL.map(a => renderRow(a, a._manual)).join('') : '<div class="empty">No liabilities yet.</div>';
+  const allL = [
+    ...data.bankLiabilities.map(a => ({...a, _manual:false})),
+    ...data.manualLiabilities.map(a => ({...a, _manual:true})),
+  ];
+  liabEl.innerHTML = allL.length
+    ? allL.map(a => renderAssetRow(a, a._manual, true)).join('')
+    : '<div class="empty">No liabilities yet.</div>';
+
+  // Cache for edit lookups (manual + bank accounts)
+  window._assetCache = Object.fromEntries(
+    [...data.manualAssets, ...data.manualLiabilities,
+     ...data.bankAssets.map(a => ({...a, _manual:false})),
+     ...data.bankLiabilities.map(a => ({...a, _manual:false, isLiability:1})),
+    ].map(a => [String(a.id), a])
+  );
 }
 
-document.getElementById('btn-add-asset').addEventListener('click', () => {
-  document.getElementById('add-asset-form').style.display = '';
-  document.getElementById('asset-name').focus();
-});
-document.getElementById('asset-cancel').addEventListener('click', () => {
-  document.getElementById('add-asset-form').style.display = 'none';
-});
-document.getElementById('asset-save').addEventListener('click', async () => {
-  const name    = document.getElementById('asset-name').value.trim();
-  const type    = document.getElementById('asset-type').value;
-  const balance = parseFloat(document.getElementById('asset-balance').value) || 0;
-  if (!name) return alert('Name required.');
-  const res = await fetch('/api/assets', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, assetType: type, balanceCents: Math.round(balance * 100), isLiability: 0 }),
-  });
-  if (res.ok) {
-    document.getElementById('add-asset-form').style.display = 'none';
-    ['asset-name', 'asset-balance'].forEach(id => document.getElementById(id).value = '');
-    showToast(`${name} added`);
-    loadAssets();
+/* ── Asset Modal helpers ── */
+function amPopulateSubtypes(isLiability) {
+  const sel = document.getElementById('am-subtype');
+  const opts = isLiability ? LIAB_SUBTYPES : ASSET_SUBTYPES;
+  sel.innerHTML = opts.map(o => `<option value="${o.v}">${o.l}</option>`).join('');
+}
+
+function amToggleFields(isLiability) {
+  document.getElementById('am-asset-fields').style.display = isLiability ? 'none' : '';
+  document.getElementById('am-liab-fields').style.display  = isLiability ? '' : 'none';
+  document.getElementById('am-return-wrap').style.display  = isLiability ? 'none' : '';
+  document.getElementById('am-rate-wrap').style.display    = isLiability ? '' : 'none';
+}
+
+function amOpen(isLiability, existingId, isBankAccount) {
+  amIsLiability   = isLiability;
+  amEditingId     = existingId ?? null;
+  amIsBankAccount = isBankAccount ?? false;
+  amPopulateSubtypes(isLiability);
+  amToggleFields(isLiability);
+
+  // Bank accounts: hide name/balance/notes (bank-managed), keep rate/return/contrib/subtype/pretax
+  const hideManual = amIsBankAccount;
+  document.getElementById('am-name-row').style.display    = hideManual ? 'none' : '';
+  document.getElementById('am-balance-row').style.display = hideManual ? 'none' : '';
+  document.getElementById('am-notes-row').style.display   = hideManual ? 'none' : '';
+  // For bank liabilities, also hide term/minpmt/original/origdate (can't edit those via API)
+  if (hideManual) {
+    document.getElementById('am-liab-fields').style.display = 'none';
   }
+
+  const title = existingId
+    ? (isLiability ? 'Edit Liability' : 'Edit Asset')
+    : (isLiability ? 'Add Liability' : 'Add Asset');
+  document.getElementById('asset-modal-title').textContent = title;
+  document.getElementById('asset-modal-save').textContent  = existingId ? 'Save Changes' : 'Add';
+
+  // Clear fields
+  ['am-name','am-balance','am-return','am-rate','am-contrib','am-employer-contrib',
+   'am-term','am-minpmt','am-original','am-origdate','am-notes'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('am-pretax').checked = false;
+
+  // Pre-fill if editing
+  if (existingId && window._assetCache?.[existingId]) {
+    const a = window._assetCache[existingId];
+    if (!hideManual) {
+      document.getElementById('am-name').value    = a.name ?? '';
+      document.getElementById('am-balance').value = a.balanceCents != null ? (a.balanceCents / 100).toFixed(2) : '';
+      document.getElementById('am-notes').value   = a.notes ?? '';
+    }
+    if (a.accountSubtype) document.getElementById('am-subtype').value = a.accountSubtype;
+    if (a.expectedReturnBps) document.getElementById('am-return').value = (a.expectedReturnBps / 100).toFixed(2);
+    if (a.interestRateBps)   document.getElementById('am-rate').value   = (a.interestRateBps / 100).toFixed(2);
+    if (a.annualContributionCents)   document.getElementById('am-contrib').value  = (a.annualContributionCents / 100).toFixed(2);
+    if (a.employerContributionCents) document.getElementById('am-employer-contrib').value = (a.employerContributionCents / 100).toFixed(2);
+    if (!hideManual) {
+      if (a.termMonths)           document.getElementById('am-term').value    = a.termMonths;
+      if (a.minimumPaymentCents)  document.getElementById('am-minpmt').value  = (a.minimumPaymentCents / 100).toFixed(2);
+      if (a.originalBalanceCents) document.getElementById('am-original').value = (a.originalBalanceCents / 100).toFixed(2);
+      if (a.originationDate)      document.getElementById('am-origdate').value = a.originationDate;
+    }
+    document.getElementById('am-pretax').checked = !!a.isPretax;
+  }
+
+  const overlay = document.getElementById('asset-modal-overlay');
+  overlay.style.display = 'flex';
+  if (!hideManual) document.getElementById('am-name').focus();
+  else document.getElementById(isLiability ? 'am-rate' : 'am-return').focus();
+}
+
+function amClose() {
+  document.getElementById('asset-modal-overlay').style.display = 'none';
+}
+
+document.getElementById('asset-modal-close').addEventListener('click', amClose);
+document.getElementById('asset-modal-cancel').addEventListener('click', amClose);
+document.getElementById('asset-modal-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('asset-modal-overlay')) amClose();
 });
 
-document.getElementById('btn-add-liability').addEventListener('click', () => {
-  document.getElementById('add-liability-form').style.display = '';
-  document.getElementById('liab-name').focus();
-});
-document.getElementById('liab-cancel').addEventListener('click', () => {
-  document.getElementById('add-liability-form').style.display = 'none';
-});
-document.getElementById('liab-save').addEventListener('click', async () => {
-  const name    = document.getElementById('liab-name').value.trim();
-  const type    = document.getElementById('liab-type').value;
-  const balance = parseFloat(document.getElementById('liab-balance').value) || 0;
-  if (!name) return alert('Name required.');
-  const res = await fetch('/api/assets', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, assetType: type, balanceCents: Math.round(balance * 100), isLiability: 1 }),
-  });
-  if (res.ok) {
-    document.getElementById('add-liability-form').style.display = 'none';
-    ['liab-name', 'liab-balance'].forEach(id => document.getElementById(id).value = '');
-    showToast(`${name} added`);
+document.getElementById('btn-add-asset').addEventListener('click',     () => amOpen(false, null));
+document.getElementById('btn-add-liability').addEventListener('click', () => amOpen(true,  null));
+
+document.getElementById('asset-modal-save').addEventListener('click', async () => {
+  const p    = v => { const n = parseFloat(v); return isNaN(n) ? null : Math.round(n * 100); };
+  const bps  = v => { const n = parseFloat(v); return isNaN(n) ? null : Math.round(n * 100); };
+  const intv = v => { const n = parseInt(v);   return isNaN(n) ? null : n; };
+
+  if (amIsBankAccount) {
+    // Editing a connected bank account — only update metadata fields
+    const cached = window._assetCache?.[amEditingId];
+    const body = {
+      accountSubtype:            document.getElementById('am-subtype').value || null,
+      expectedReturnBps:         bps(document.getElementById('am-return').value),
+      interestRateBps:           bps(document.getElementById('am-rate').value),
+      annualContributionCents:   p(document.getElementById('am-contrib').value),
+      employerContributionCents: p(document.getElementById('am-employer-contrib').value),
+      isPretax:                  document.getElementById('am-pretax').checked ? 1 : 0,
+    };
+    const res = await fetch(`/api/accounts/${amEditingId}/metadata`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!res.ok) return alert('Save failed.');
+    amClose();
+    showToast(`Updated "${cached?.name ?? 'account'}"`);
     loadAssets();
+    return;
   }
+
+  const name    = document.getElementById('am-name').value.trim();
+  const balance = parseFloat(document.getElementById('am-balance').value) || 0;
+  if (!name) return alert('Name required.');
+
+  const body = {
+    name,
+    accountSubtype:            document.getElementById('am-subtype').value || null,
+    balanceCents:              Math.round(balance * 100),
+    isLiability:               amIsLiability ? 1 : 0,
+    notes:                     document.getElementById('am-notes').value.trim() || null,
+    expectedReturnBps:         bps(document.getElementById('am-return').value),
+    interestRateBps:           bps(document.getElementById('am-rate').value),
+    annualContributionCents:   p(document.getElementById('am-contrib').value),
+    employerContributionCents: p(document.getElementById('am-employer-contrib').value),
+    termMonths:                intv(document.getElementById('am-term').value),
+    minimumPaymentCents:       p(document.getElementById('am-minpmt').value),
+    originalBalanceCents:      p(document.getElementById('am-original').value),
+    originationDate:           document.getElementById('am-origdate').value || null,
+    isPretax:                  document.getElementById('am-pretax').checked ? 1 : 0,
+  };
+
+  const url    = amEditingId ? `/api/assets/${amEditingId}` : '/api/assets';
+  const method = amEditingId ? 'PUT' : 'POST';
+  const res    = await fetch(url, { method, headers: { 'Content-Type':'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) return alert('Save failed.');
+  amClose();
+  showToast(amEditingId ? `Updated "${name}"` : `"${name}" added`);
+  loadAssets();
 });
 
-document.getElementById('assets-list').addEventListener('click', async e => {
-  const id = e.target.dataset.deleteAsset;
-  if (!id) return;
-  if (!confirm('Remove this entry?')) return;
-  const res = await fetch(`/api/assets/${id}`, { method: 'DELETE' });
-  if (res.ok) { showToast('Removed'); loadAssets(); }
+/* ── Row click delegation (edit / delete / log balance) ── */
+function assetRowClick(e) {
+  const editId     = e.target.dataset.editAsset;
+  const editBankId = e.target.dataset.editBank;
+  const deleteId   = e.target.dataset.deleteAsset;
+  const logId      = e.target.dataset.logBal;
+
+  if (editId) {
+    const a = window._assetCache?.[editId];
+    amOpen(!!a?.isLiability, editId, false);
+  }
+  if (editBankId) {
+    const isLiab = e.target.dataset.bankLiab === '1';
+    amOpen(isLiab, editBankId, true);
+  }
+  if (deleteId) {
+    if (!confirm('Remove this entry?')) return;
+    fetch(`/api/assets/${deleteId}`, { method:'DELETE' }).then(r => {
+      if (r.ok) { showToast('Removed'); loadAssets(); }
+    });
+  }
+  if (logId) {
+    balOpen(logId);
+  }
+}
+document.getElementById('assets-list').addEventListener('click', assetRowClick);
+document.getElementById('liabilities-list').addEventListener('click', assetRowClick);
+
+/* ── Balance log modal ── */
+function balOpen(assetId) {
+  balEditingId = assetId;
+  const a = window._assetCache?.[assetId];
+  document.getElementById('bal-modal-title').textContent = `Log Balance — ${a?.name ?? ''}`;
+  document.getElementById('bal-date').value   = new Date().toISOString().slice(0, 10);
+  document.getElementById('bal-amount').value = a?.balanceCents != null ? (a.balanceCents / 100).toFixed(2) : '';
+  document.getElementById('bal-notes').value  = '';
+
+  // Render recent history
+  const hist = a?.history ?? [];
+  document.getElementById('bal-history-list').innerHTML = hist.length
+    ? `<div style="font-weight:600;color:#888;margin-bottom:.3rem;font-size:.72rem">Recent entries</div>`
+      + hist.slice(0, 8).map(h => `
+        <div style="display:flex;justify-content:space-between;padding:.2rem 0;border-bottom:1px solid #f0f0f0">
+          <span>${h.date}${h.notes ? ` · <span style="color:#aaa">${esc(h.notes)}</span>` : ''}</span>
+          <span style="display:flex;align-items:center;gap:.35rem">
+            <span class="pos">${fmtDollarsAbs(h.balanceCents)}</span>
+            <button class="btn-danger" data-del-hist="${h.id}" style="font-size:.6rem;padding:.1rem .3rem">✕</button>
+          </span>
+        </div>`).join('')
+    : '<div style="color:#aaa;font-size:.75rem">No history logged yet.</div>';
+
+  document.getElementById('bal-modal-overlay').style.display = 'flex';
+  document.getElementById('bal-amount').focus();
+}
+function balClose() {
+  document.getElementById('bal-modal-overlay').style.display = 'none';
+}
+document.getElementById('bal-modal-close').addEventListener('click', balClose);
+document.getElementById('bal-modal-cancel').addEventListener('click', balClose);
+document.getElementById('bal-modal-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('bal-modal-overlay')) balClose();
 });
-document.getElementById('liabilities-list').addEventListener('click', async e => {
-  const id = e.target.dataset.deleteAsset;
-  if (!id) return;
-  if (!confirm('Remove this entry?')) return;
-  const res = await fetch(`/api/assets/${id}`, { method: 'DELETE' });
-  if (res.ok) { showToast('Removed'); loadAssets(); }
+document.getElementById('bal-history-list').addEventListener('click', async e => {
+  const hid = e.target.dataset.delHist;
+  if (!hid) return;
+  await fetch(`/api/assets/${balEditingId}/history/${hid}`, { method:'DELETE' });
+  showToast('Entry removed');
+  await loadAssets();
+  balOpen(balEditingId);
+});
+document.getElementById('bal-modal-save').addEventListener('click', async () => {
+  const date   = document.getElementById('bal-date').value;
+  const amount = parseFloat(document.getElementById('bal-amount').value);
+  const notes  = document.getElementById('bal-notes').value.trim() || null;
+  if (!date || isNaN(amount)) return alert('Date and amount required.');
+  const res = await fetch(`/api/assets/${balEditingId}/history`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date, balanceCents: Math.round(amount * 100), notes }),
+  });
+  if (!res.ok) return alert('Failed to log balance.');
+  showToast('Balance logged');
+  balClose();
+  loadAssets();
 });
 
 /* ─── Income/Expenses ─── */
@@ -2572,14 +2977,30 @@ document.getElementById('nav-refresh').addEventListener('click', () => {
 });
 
 /* ─── Period nav ─── */
+document.getElementById('prev-year').addEventListener('click', () => {
+  if (dashMode === 'week') { currentWeek = shiftWeek(currentWeek, -52); }
+  else {
+    const target = shiftMonth(currentPeriod, -12);
+    currentPeriod = (earliestPeriod && target < earliestPeriod) ? earliestPeriod : target;
+  }
+  loadDashboard();
+});
 document.getElementById('prev-period').addEventListener('click', () => {
-  if (dashMode === 'week') currentWeek = shiftWeek(currentWeek, -1);
-  else currentPeriod = shiftMonth(currentPeriod, -1);
+  if (dashMode === 'week') { currentWeek = shiftWeek(currentWeek, -1); }
+  else {
+    const target = shiftMonth(currentPeriod, -1);
+    currentPeriod = (earliestPeriod && target < earliestPeriod) ? earliestPeriod : target;
+  }
   loadDashboard();
 });
 document.getElementById('next-period').addEventListener('click', () => {
   if (dashMode === 'week') currentWeek = shiftWeek(currentWeek, +1);
   else currentPeriod = shiftMonth(currentPeriod, +1);
+  loadDashboard();
+});
+document.getElementById('next-year').addEventListener('click', () => {
+  if (dashMode === 'week') currentWeek = shiftWeek(currentWeek, +52);
+  else currentPeriod = shiftMonth(currentPeriod, +12);
   loadDashboard();
 });
 document.getElementById('today-btn').addEventListener('click', () => {

@@ -36,6 +36,15 @@ function handleMonth(req, res) {
       AND c.type='expense' AND substr(t.postedDate,1,7)=?
   `).get(period).total;
 
+  // Obligations due this period with no matched transaction — add as projected expenses
+  const unmatchedObligationCents = db.prepare(`
+    SELECT COALESCE(SUM(typicalCents), 0) AS total
+    FROM obligations
+    WHERE substr(date,1,7)=?
+      AND typicalCents IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.obligationId = obligations.id)
+  `).get(period).total;
+
   const uncategorizedCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t
@@ -63,12 +72,18 @@ function handleMonth(req, res) {
     GROUP BY month ORDER BY month ASC
   `).all(monthOffset(period, -5), period);
 
+  const totalExpenseCents = expenseCents - unmatchedObligationCents;
   res.json({
     mode: 'month', period,
     counts, accountBalances: accounts,
-    incomeCents, expenseCents, uncategorizedCents,
-    discretionaryCents: incomeCents + expenseCents,
+    incomeCents,
+    expenseCents: totalExpenseCents,
+    txnExpenseCents: expenseCents,
+    unmatchedObligationCents,
+    uncategorizedCents,
+    discretionaryCents: incomeCents + totalExpenseCents,
     categoryBreakdown, trend,
+    earliestPeriod: getEarliestPeriod(),
   });
 }
 
@@ -146,7 +161,14 @@ function handleWeek(req, res) {
     incomeCents, expenseCents, uncategorizedCents,
     discretionaryCents: incomeCents + expenseCents,
     categoryBreakdown, trend,
+    earliestPeriod: getEarliestPeriod(),
   });
+}
+
+function getEarliestPeriod() {
+  const row = db.prepare('SELECT MIN(postedDate) AS earliest FROM transactions').get();
+  if (!row?.earliest) return null;
+  return row.earliest.slice(0, 7); // YYYY-MM
 }
 
 function getCounts() {

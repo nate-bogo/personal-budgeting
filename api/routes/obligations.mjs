@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../db.mjs';
+import { matchObligations } from '../../core/reconcile.mjs';
 
 const router = Router();
 
@@ -15,12 +16,14 @@ router.get('/obligations', (req, res) => {
 
   if (req.query.grouped === '1') {
     const rows = db.prepare(`
-      SELECT name, MIN(date) AS nextDate, typicalCents, COUNT(*) AS scheduledCount,
-        MAX(date) AS lastScheduledDate
-      FROM obligations
-      WHERE date >= ?
-      GROUP BY name
-      ORDER BY MIN(date) ASC
+      SELECT o.name, MIN(o.date) AS nextDate, o.typicalCents, COUNT(*) AS scheduledCount,
+        MAX(o.date) AS lastScheduledDate,
+        o.categoryId, c.name AS categoryName
+      FROM obligations o
+      LEFT JOIN categories c ON c.id = o.categoryId
+      WHERE o.date >= ?
+      GROUP BY o.name
+      ORDER BY MIN(o.date) ASC
     `).all(today);
     return res.json(rows);
   }
@@ -33,11 +36,11 @@ router.get('/obligations', (req, res) => {
   res.json(rows);
 });
 
-// PUT /api/obligations/by-name?name=Rent — updates name/amount for all future occurrences
-// Body: { name?, typicalCents? } — OR — { name?, splitBy: N } to divide each row's amount by N
+// PUT /api/obligations/by-name?name=Rent — updates name/amount/category for all future occurrences
+// Body: { name?, typicalCents?, categoryId? } — OR — { name?, splitBy: N } to divide each row's amount by N
 router.put('/obligations/by-name', (req, res) => {
   const { name } = req.query;
-  const { name: newName, typicalCents, splitBy } = req.body;
+  const { name: newName, typicalCents, splitBy, categoryId } = req.body;
   if (!name) return res.status(400).json({ error: 'name query param required' });
   const today = new Date().toISOString().slice(0, 10);
   let result;
@@ -45,16 +48,18 @@ router.put('/obligations/by-name', (req, res) => {
     result = db.prepare(`
       UPDATE obligations SET
         name         = COALESCE(?, name),
-        typicalCents = ROUND(CAST(typicalCents AS REAL) / ?)
+        typicalCents = ROUND(CAST(typicalCents AS REAL) / ?),
+        categoryId   = COALESCE(?, categoryId)
       WHERE name = ? AND date >= ?
-    `).run(newName ?? null, splitBy, name, today);
+    `).run(newName ?? null, splitBy, categoryId ?? null, name, today);
   } else {
     result = db.prepare(`
       UPDATE obligations SET
         name         = COALESCE(?, name),
-        typicalCents = COALESCE(?, typicalCents)
+        typicalCents = COALESCE(?, typicalCents),
+        categoryId   = COALESCE(?, categoryId)
       WHERE name = ? AND date >= ?
-    `).run(newName ?? null, typicalCents ?? null, name, today);
+    `).run(newName ?? null, typicalCents ?? null, categoryId ?? null, name, today);
   }
   res.json({ ok: true, updated: result.changes });
 });
@@ -69,18 +74,54 @@ router.delete('/obligations/by-name', (req, res) => {
   res.json({ ok: true, deleted: result.changes });
 });
 
+// POST /api/reconcile — auto-match obligations to transactions by merchant name + month.
+// Safe to re-run: only fills NULL obligationId slots, never overwrites manual links.
+router.post('/reconcile', (req, res) => {
+  const obligations = db.prepare(
+    'SELECT id, name, date, categoryId FROM obligations ORDER BY date ASC'
+  ).all();
+
+  const transactions = db.prepare(`
+    SELECT id, postedDate, amountCents, merchant, rawDescription,
+           isTransfer, isCreditCardPayment, obligationId, categoryId
+    FROM transactions
+  `).all();
+
+  const matches = matchObligations(obligations, transactions);
+
+  const updateTxn = db.prepare(`
+    UPDATE transactions
+    SET obligationId = ?,
+        categoryId   = COALESCE(categoryId, ?),
+        reviewStatus = CASE WHEN categoryId IS NULL AND ? IS NOT NULL THEN 'approved' ELSE reviewStatus END,
+        updatedAt    = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    WHERE id = ? AND obligationId IS NULL
+  `);
+
+  let applied = 0;
+  const applyAll = db.transaction(() => {
+    for (const m of matches) {
+      const r = updateTxn.run(m.obligationId, m.categoryId, m.categoryId, m.transactionId);
+      if (r.changes > 0) applied++;
+    }
+  });
+  applyAll();
+
+  res.json({ ok: true, matched: matches.length, applied });
+});
+
 router.post('/obligations', (req, res) => {
-  const { name, date, typicalCents, linkedGoalId, source } = req.body;
+  const { name, date, typicalCents, linkedGoalId, source, categoryId } = req.body;
   if (!name || !date) return res.status(400).json({ error: 'name and date required' });
   const r = db.prepare(`
-    INSERT INTO obligations (name, date, typicalCents, linkedGoalId, source, confirmed)
-    VALUES (?, ?, ?, ?, ?, 1)
-  `).run(name, date, typicalCents ?? null, linkedGoalId ?? null, source ?? 'manual');
+    INSERT INTO obligations (name, date, typicalCents, linkedGoalId, source, confirmed, categoryId)
+    VALUES (?, ?, ?, ?, ?, 1, ?)
+  `).run(name, date, typicalCents ?? null, linkedGoalId ?? null, source ?? 'manual', categoryId ?? null);
   res.status(201).json(db.prepare('SELECT * FROM obligations WHERE id=?').get(r.lastInsertRowid));
 });
 
 router.put('/obligations/:id', (req, res) => {
-  const { name, date, typicalCents, linkedGoalId, confirmed } = req.body;
+  const { name, date, typicalCents, linkedGoalId, confirmed, categoryId } = req.body;
   const { id } = req.params;
   db.prepare(`
     UPDATE obligations SET
@@ -88,9 +129,10 @@ router.put('/obligations/:id', (req, res) => {
       date         = COALESCE(?, date),
       typicalCents = ?,
       linkedGoalId = ?,
-      confirmed    = COALESCE(?, confirmed)
+      confirmed    = COALESCE(?, confirmed),
+      categoryId   = ?
     WHERE id = ?
-  `).run(name, date, typicalCents, linkedGoalId, confirmed, id);
+  `).run(name, date, typicalCents, linkedGoalId, confirmed, categoryId ?? null, id);
   const ob = db.prepare('SELECT * FROM obligations WHERE id=?').get(id);
   if (!ob) return res.status(404).json({ error: 'not found' });
   res.json(ob);
