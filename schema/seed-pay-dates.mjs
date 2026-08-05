@@ -3,6 +3,7 @@
 // 2027-2029 are projected using the same biweekly-Friday pattern with known
 // holiday adjustments (when the scheduled Friday is an observed NYC holiday,
 // the payday shifts to the Thursday before).
+import { addDays } from '../core/dates.mjs';
 
 // NYC-observed holidays that fall on a biweekly payday Friday
 const FRIDAY_HOLIDAYS = new Set([
@@ -12,12 +13,6 @@ const FRIDAY_HOLIDAYS = new Set([
   '2027-06-18', // Juneteenth observed (Jun 19 is Sat in 2027) — shifts to 2027-06-17
   // 2028-2029: no biweekly Friday conflicts with NYC holidays on this schedule
 ]);
-
-function addDays(dateStr, n) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + n));
-  return dt.toISOString().slice(0, 10);
-}
 
 export function seedPayDates(db) {
   const insert = db.prepare(

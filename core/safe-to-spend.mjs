@@ -9,11 +9,7 @@
 // Both figures deduct the full goal-waterfall allocation before reporting what's left.
 // That is what makes the number *safe* rather than just "money currently in the account" —
 // spending it will not quietly starve the emergency fund or a debt payoff.
-
-function diffDays(a, b) {
-  const parse = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
-  return Math.round((parse(b) - parse(a)) / 86400000);
-}
+import { diffDays } from './dates.mjs';
 
 // Spreads a monthly figure across `days` using the same 30.44 days/month constant the
 // forecast engine uses everywhere else, so a prorated slice and the monthly total it was

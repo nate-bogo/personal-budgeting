@@ -2,13 +2,9 @@ import { Router } from 'express';
 import db from '../db.mjs';
 import { getPlanningState } from '../services/planning.mjs';
 import { SPEND_FILTER_SQL_T } from '../../core/spend.mjs';
+import { addDays } from '../../core/dates.mjs';
 
 const router = Router();
-
-function addDays(dateStr, n) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
 
 router.get('/dashboard', (req, res) => {
   if (req.query.week) return handleWeek(req, res);

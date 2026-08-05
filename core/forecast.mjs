@@ -1,16 +1,7 @@
 // Pure functions — no I/O, no DB access.
 import { isSpendEligible } from './spend.mjs';
-
-function addDays(dateStr, n) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + n));
-  return dt.toISOString().slice(0, 10);
-}
-
-function diffDays(a, b) {
-  const parse = s => { const [y,m,d] = s.split('-').map(Number); return Date.UTC(y, m-1, d); };
-  return Math.round((parse(b) - parse(a)) / 86400000);
-}
+import { addDays, diffDays } from './dates.mjs';
+import { normalizeName } from './merchant.mjs';
 
 function detectRecurring(transactions) {
   const eligible = transactions.filter(t => isSpendEligible(t) && !t.isPending);
@@ -115,10 +106,6 @@ function projectPaychecksByDates(officialDates, amountCents, todayStr, horizonDa
   return officialDates
     .filter(d => d > todayStr && d <= endDate)
     .map(d => ({ date: d, amountCents, type: 'income', merchant: 'PAYCHECK' }));
-}
-
-function normalizeName(s) {
-  return (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Obligations take precedence over auto-detected recurring items for the same merchant —

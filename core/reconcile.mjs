@@ -1,14 +1,7 @@
 // Pure function — no I/O, no DB access.
 import { isSpendEligible } from './spend.mjs';
-
-function normalizeName(s) {
-  return (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
-function dayDiff(a, b) {
-  const parse = s => { const [y,m,d] = s.split('-').map(Number); return Date.UTC(y,m-1,d); };
-  return Math.abs((parse(b) - parse(a)) / 86400000);
-}
+import { normalizeName } from './merchant.mjs';
+import { absDiffDays } from './dates.mjs';
 
 /**
  * Match obligations to transactions by normalized merchant name + same month.
@@ -47,7 +40,7 @@ export function matchObligations(obligations, transactions) {
 
     if (!candidates.length) continue;
 
-    candidates.sort((a, b) => dayDiff(a.postedDate, ob.date) - dayDiff(b.postedDate, ob.date));
+    candidates.sort((a, b) => absDiffDays(a.postedDate, ob.date) - absDiffDays(b.postedDate, ob.date));
     const best = candidates[0];
 
     matches.push({

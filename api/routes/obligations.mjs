@@ -3,13 +3,9 @@ import db from '../db.mjs';
 import { matchObligations } from '../../core/reconcile.mjs';
 import { buildPatch } from '../lib/patch.mjs';
 import { invalidatePlanningCache } from '../services/planning.mjs';
+import { addDays } from '../../core/dates.mjs';
 
 const router = Router();
-
-function addDays(dateStr, n) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
 
 // GET /api/obligations?grouped=1  — one row per distinct name (next due + count)
 // GET /api/obligations?withinDays=N — all occurrences within N days (default 90)
