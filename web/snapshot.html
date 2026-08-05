@@ -32,6 +32,29 @@ a.back::before{content:'← '}
 <footer id="footer"></footer>
 
 <script>
+/* ─── API auth ─── see web/index.html for the full explanation. The phone bookmark for this
+   page is expected to be /snapshot?k=<secret> the first time; after that localStorage carries it. */
+(function () {
+  const KEY_NAME = 'finplan_api_key';
+  const params = new URLSearchParams(location.search);
+  const fromUrl = params.get('k');
+  if (fromUrl) {
+    localStorage.setItem(KEY_NAME, fromUrl);
+    params.delete('k');
+    const clean = location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash;
+    history.replaceState(null, '', clean);
+  }
+  const apiKey = localStorage.getItem(KEY_NAME);
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input?.url;
+    if (url && url.startsWith('/api/') && apiKey) {
+      init = { ...init, headers: { ...(init.headers || {}), 'X-Api-Key': apiKey } };
+    }
+    return nativeFetch(input, init);
+  };
+})();
+
 fetch('/api/snapshot')
   .then(r => r.json())
   .then(data => {

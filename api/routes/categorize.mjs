@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import db from '../db.mjs';
 import { applyRules } from '../../core/rules.mjs';
+import { asyncHandler } from '../middleware/errors.mjs';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const LLM_MODEL = process.env.LOCAL_LLM_MODEL ?? 'llama3.2';
 
 // GET /api/categorize/status
 // Returns model config + count of uncategorized needsReview transactions.
-router.get('/categorize/status', async (req, res) => {
+router.get('/categorize/status', asyncHandler(async (req, res) => {
   const pendingCount = db.prepare(`
     SELECT COUNT(*) AS n FROM transactions
     WHERE reviewStatus='needsReview'
@@ -46,11 +47,11 @@ router.get('/categorize/status', async (req, res) => {
     pendingCount,
     totalNeedsReview,
   });
-});
+}));
 
 // POST /api/categorize
 // Sends uncategorized merchants to the local LLM and writes suggestions back.
-router.post('/categorize', async (req, res) => {
+router.post('/categorize', asyncHandler(async (req, res) => {
   const { batchSize = 25 } = req.body ?? {};
 
   // Load categories for the prompt.
@@ -167,12 +168,12 @@ Return format: {"merchant name": "Category Name", ...}`;
       ? `Done with ${errors.length} error(s)`
       : `Suggested categories for ${totalSuggested} transactions across ${rows.length} merchants`,
   });
-});
+}));
 
 // POST /api/categorize/generate-categories
 // Analyzes actual merchants and asks the LLM to invent personalized category names.
 // Returns proposed categories for user review — nothing is written to the DB yet.
-router.post('/categorize/generate-categories', async (req, res) => {
+router.post('/categorize/generate-categories', asyncHandler(async (req, res) => {
   const merchants = db.prepare(`
     SELECT
       COALESCE(normalizedMerchant, merchant) AS merchant,
@@ -245,7 +246,7 @@ Types must be "expense", "income", or "transfer".`;
   } catch (err) {
     res.status(502).json({ error: `LLM request failed: ${err.message}` });
   }
-});
+}));
 
 // POST /api/categorize/apply-generated
 // Applies user-confirmed categories: creates them + assigns matching transactions.

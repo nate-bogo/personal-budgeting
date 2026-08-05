@@ -35,7 +35,7 @@ Three components, all on one Windows 11 host:
 
 - **Bridge** (`bridge/`) — the *only* code that calls financial institutions. `pull.mjs` and `mcp-client.mjs` call the OpenBudget MCP; `build-bundle.mjs` normalizes the pull into an `ImportBundle`; `auth.mjs` handles OpenBudget auth; `calendar.mjs` is the calendar-cost-suggestion scaffold for Phase 4. Runs nightly via Windows Task Scheduler (`run-nightly.cmd`).
 - **Ingest** (`ingest/ingest.mjs`) — CLI-only (not an API endpoint). Reads `ImportBundle` JSON, deduplicates against existing rows, writes to SQLite.
-- **API server** (`api/server.mjs`) — Express, **must** bind to `127.0.0.1` only (see `BACKLOG.md` — the current code deviates from this). Reads/writes SQLite. Serves the web UI (`web/index.html`, `web/snapshot.html`) and JSON endpoints under `api/routes/` (`transactions`, `review`, `dashboard`, `forecast`, `goals`, `obligations`, `snapshot`, `categorize`, `paydates`, `assets`, `cashflow`). Makes **no outbound calls to institutions**.
+- **API server** (`api/server.mjs`) — Express, binds `0.0.0.0` (the LAN) so the phone snapshot works over plain wifi. Every `/api/*` route is gated by `api/middleware/auth.mjs`: a shared secret from `.env` (`API_SHARED_SECRET`), required via `X-Api-Key` header or `?k=` query param, checked with a constant-time compare. The server refuses to start at all if the secret isn't configured — see `requireConfiguredSecret()` in that file. This is a single-user shared secret, not real auth (no sessions, no rate limiting, no CORS policy) — a private tunnel (Tailscale/SSH) is still the stronger option if remote clients are ever added. Static files and the `/snapshot` page shell are served unauthenticated (they hold no data); all data flows through the gated `/api`. Reads/writes SQLite. Serves the web UI (`web/index.html`, `web/snapshot.html`) and JSON endpoints under `api/routes/` (`transactions`, `review`, `dashboard`, `forecast`, `goals`, `obligations`, `snapshot`, `categorize`, `paydates`, `assets`, `cashflow`). Makes **no outbound calls to institutions**.
 
 The UI and all clients call the local API only — never SQLite directly, never the bank.
 
@@ -47,7 +47,7 @@ The UI and all clients call the local API only — never SQLite directly, never 
 - **Sign convention:** positive = money into the account; negative = money out. Holds for both asset and liability accounts. Verify against a real transaction before trusting any report — aggregators often invert this.
 - **Transfers and credit-card payments are excluded** from spend totals and the discretionary/surplus calculation (prevents double-counting).
 - **A cost is never counted twice:** calendar obligations are de-duped against detected-recurring expenses.
-- **The API server never binds to a public port or open LAN** — localhost now, private tunnel (Tailscale/SSH) only when remote clients are added.
+- **The API server binds the LAN, gated by a shared secret** (`API_SHARED_SECRET` in `.env`, checked by `api/middleware/auth.mjs` on every `/api/*` request; the server won't start without it configured). No rate limiting or CORS policy — a private tunnel (Tailscale/SSH) is the stronger option if remote clients beyond the phone snapshot are ever added.
 - **The bridge is the only network-touching code.** The API, UI, and any client never call institutions.
 
 ## Core planning logic (`core/` — pure functions, no I/O)
@@ -77,7 +77,13 @@ The bridge's only output — a versioned JSON document the rest of the system de
 
 ## The `.env` file
 
-Contains only `CATEGORIZER_API_KEY`. Gitignored. Keep the project on C: so Windows disk encryption (BitLocker/Device Encryption) covers it.
+Gitignored. Keep the project on C: so Windows disk encryption (BitLocker/Device Encryption) covers it. Loaded by `api/env.mjs`, which **must** be the first import in any entry point that needs it — ES module evaluation runs a module's imports, in declaration order, before that module's own top-level code, so an inline loader positioned textually before other imports (the old approach) still runs after them.
+
+Recognized keys:
+- `API_SHARED_SECRET` — required for the API to start at all (see the LAN-bind invariant above).
+- `LOCAL_LLM_URL` / `LOCAL_LLM_MODEL` — optional, for `api/routes/categorize.mjs`'s local-LLM categorizer (defaults to Ollama on `localhost:11434`, model `llama3.2`).
+- `CATEGORIZER_API_KEY` — reserved, currently unused.
+- `PORT` — optional, defaults to `3000`.
 
 ## Phased build order
 
