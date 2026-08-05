@@ -2274,7 +2274,7 @@ async function loadCommitments() {
         <span style="font-size:.78rem;color:#777">${r.lastDate}</span>
         <span style="font-size:.78rem;color:#555">${r.nextDate}</span>
         <span style="font-size:.78rem;color:${r.confidence === 'high' ? '#276749' : '#b7791f'}">${r.occurrences}✕ ${r.confidence}</span>
-        <button class="btn-sm" style="font-size:.72rem;padding:.2rem .4rem" data-add-recurring='${JSON.stringify({merchant:r.merchant,amountCents:r.amountCents,nextDate:r.nextDate,frequency:r.frequency,amountType:r.amountType})}'>+ Oblig.</button>
+        <button class="btn-sm" style="font-size:.72rem;padding:.2rem .4rem" data-add-recurring="${esc(JSON.stringify({merchant:r.merchant,amountCents:r.amountCents,nextDate:r.nextDate,frequency:r.frequency,amountType:r.amountType}))}">+ Oblig.</button>
       </div>`;
     }).join('');
   }
@@ -3258,7 +3258,7 @@ function fmtDollarsAbs(cents) {
 }
 
 function esc(s) {
-  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 function showToast(msg, optsOrDuration = 2500) {
