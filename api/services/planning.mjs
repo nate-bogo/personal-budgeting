@@ -128,15 +128,42 @@ function getDebts() {
   return [...manual, ...fromAccounts].sort((a, b) => b.aprBasisPoints - a.aprBasisPoints);
 }
 
-// Runs the full pipeline fresh from the DB. Cheap enough to call per-request (SQLite reads +
-// pure in-memory math, no network) — no snapshot caching needed for correctness. The
-// forecast_snapshots table is still written, but only by POST-ish reads on /api/forecast
-// itself (see routes/forecast.mjs), for historical tracking, not as this function's source of truth.
+// Short-TTL memoization: the 400-day transaction scan + recurring detection + waterfall + Safe
+// to Spend used to run fresh on every call, and /api/dashboard alone triggers it alongside ~7
+// other queries — fine at current data volume, but the 400-day window grows unbounded over time.
+// Keyed on MAX(updatedAt) across transactions/accounts (both refreshed by every ingest run, in
+// this process or the separate bridge/ingest CLI process — see ingest/ingest.mjs) plus
+// horizonDays, so an ingest between calls is picked up on the very next call rather than waiting
+// out the TTL. goals/debts/obligations have no updatedAt column, so their mutation routes
+// (api/routes/goals.mjs, api/routes/obligations.mjs) call invalidatePlanningCache() directly
+// instead — the TTL alone would otherwise let an edit go unreflected for up to CACHE_TTL_MS.
+const CACHE_TTL_MS = 5000;
+let cache = null; // { key, expiresAt, value }
+
+export function invalidatePlanningCache() {
+  cache = null;
+}
+
+function computeCacheKey(horizonDays) {
+  const txn  = db.prepare('SELECT MAX(updatedAt) AS t FROM transactions').get().t ?? '';
+  const acct = db.prepare('SELECT MAX(updatedAt) AS t FROM accounts').get().t ?? '';
+  return `${txn}|${acct}|${horizonDays}`;
+}
+
+// Runs the full pipeline fresh from the DB, unless a cached result for the same inputs is still
+// within its TTL. The forecast_snapshots table is still written, but only by POST-ish reads on
+// /api/forecast itself (see routes/forecast.mjs), for historical tracking, not as this
+// function's source of truth.
 export function getPlanningState({ horizonDaysOverride } = {}) {
   const today = todayStr();
   const S = getSettings();
 
   const horizonDays = horizonDaysOverride ?? parseInt(S['forecast.horizonDays'] ?? '90', 10);
+
+  const cacheKey = computeCacheKey(horizonDays);
+  if (cache && cache.key === cacheKey && Date.now() < cache.expiresAt) {
+    return cache.value;
+  }
 
   // Fetched early (rather than alongside debts/waterfall below) because bufferCents — derived
   // from it — is needed by buildForecast() first.
@@ -208,7 +235,7 @@ export function getPlanningState({ horizonDaysOverride } = {}) {
     nextPaycheckDate,
   });
 
-  return {
+  const result = {
     today,
     horizonDays,
     bufferCents,
@@ -222,4 +249,6 @@ export function getPlanningState({ horizonDaysOverride } = {}) {
     goalAllocationsCents,
     safeToSpend,
   };
+  cache = { key: cacheKey, expiresAt: Date.now() + CACHE_TTL_MS, value: result };
+  return result;
 }

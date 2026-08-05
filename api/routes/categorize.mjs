@@ -258,6 +258,18 @@ router.post('/categorize/apply-generated', (req, res) => {
 
   const results = { created: 0, assigned: 0, skipped: 0, errors: [] };
 
+  // Prepared once, reused across every category/merchant instead of re-prepared per iteration —
+  // the assignMerchantStmt one in particular used to run inside a loop nested two deep (every
+  // merchant of every proposed category).
+  const findCategoryStmt   = db.prepare('SELECT id FROM categories WHERE name=?');
+  const insertCategoryStmt = db.prepare('INSERT INTO categories (name, type) VALUES (?, ?)');
+  const assignMerchantStmt = db.prepare(`
+    UPDATE transactions
+    SET categoryId=?, updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    WHERE COALESCE(normalizedMerchant, merchant)=?
+      AND categoryId IS NULL
+  `);
+
   db.transaction(() => {
     for (const cat of categories) {
       const { name, type, merchants = [] } = cat;
@@ -268,11 +280,11 @@ router.post('/categorize/apply-generated', (req, res) => {
 
       let catId;
       try {
-        const existing = db.prepare('SELECT id FROM categories WHERE name=?').get(name.trim());
+        const existing = findCategoryStmt.get(name.trim());
         if (existing) {
           catId = existing.id;
         } else {
-          const r = db.prepare('INSERT INTO categories (name, type) VALUES (?, ?)').run(name.trim(), type);
+          const r = insertCategoryStmt.run(name.trim(), type);
           catId = r.lastInsertRowid;
           results.created++;
         }
@@ -282,12 +294,7 @@ router.post('/categorize/apply-generated', (req, res) => {
       }
 
       for (const merchant of merchants) {
-        const info = db.prepare(`
-          UPDATE transactions
-          SET categoryId=?, updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-          WHERE COALESCE(normalizedMerchant, merchant)=?
-            AND categoryId IS NULL
-        `).run(catId, merchant);
+        const info = assignMerchantStmt.run(catId, merchant);
         results.assigned += info.changes;
       }
     }

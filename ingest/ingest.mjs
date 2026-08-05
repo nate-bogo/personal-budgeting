@@ -71,6 +71,26 @@ const insertTxnStmt = db.prepare(`
 `);
 const bumpRuleMatchStmt = db.prepare('UPDATE categorization_rules SET matchCount=matchCount+1 WHERE id=?');
 
+// The reconcile-update statement's SET clause depends on which machine-owned fields actually
+// changed (getMachineUpdates), so it can't be hoisted as a single statement like the others
+// above — but the same *set* of changed columns recurs constantly across rows (e.g. every
+// balance-only update from a routine pull touches the same fields), so a small cache keyed by
+// the exact SET-clause string still avoids re-preparing on every row, which .prepare() inside
+// the loop used to do unconditionally.
+const updateTxnStmtCache = new Map();
+function getUpdateTxnStmt(sets) {
+  let stmt = updateTxnStmtCache.get(sets);
+  if (!stmt) {
+    stmt = db.prepare(`
+      UPDATE transactions SET ${sets}, rawImportData=@rawImportData,
+        updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+      WHERE id=@id
+    `);
+    updateTxnStmtCache.set(sets, stmt);
+  }
+  return stmt;
+}
+
 const run = db.transaction(() => {
   // --- accounts ---
   // accountId keyed by sourceAccountId so the transaction loop below never re-queries it.
@@ -141,11 +161,7 @@ const run = db.transaction(() => {
       if (updates) {
         const sets = Object.keys(updates).filter(k => k !== 'rawImportData')
           .map(k => `${k}=@${k}`).join(', ');
-        db.prepare(`
-          UPDATE transactions SET ${sets}, rawImportData=@rawImportData,
-            updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-          WHERE id=@id
-        `).run({ ...updates, id: existing.id });
+        getUpdateTxnStmt(sets).run({ ...updates, id: existing.id });
         reconciled++;
       }
     }

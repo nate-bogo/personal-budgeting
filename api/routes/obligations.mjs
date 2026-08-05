@@ -2,6 +2,7 @@ import { Router } from 'express';
 import db from '../db.mjs';
 import { matchObligations } from '../../core/reconcile.mjs';
 import { buildPatch } from '../lib/patch.mjs';
+import { invalidatePlanningCache } from '../services/planning.mjs';
 
 const router = Router();
 
@@ -62,6 +63,7 @@ router.put('/obligations/by-name', (req, res) => {
       WHERE name = ? AND date >= ?
     `).run(newName ?? null, typicalCents ?? null, categoryId ?? null, name, today);
   }
+  if (result.changes > 0) invalidatePlanningCache();
   res.json({ ok: true, updated: result.changes });
 });
 
@@ -72,6 +74,7 @@ router.delete('/obligations/by-name', (req, res) => {
   if (!name) return res.status(400).json({ error: 'name query param required' });
   const today = new Date().toISOString().slice(0, 10);
   const result = db.prepare(`DELETE FROM obligations WHERE name=? AND date >= ?`).run(name, today);
+  if (result.changes > 0) invalidatePlanningCache();
   res.json({ ok: true, deleted: result.changes });
 });
 
@@ -82,11 +85,23 @@ router.post('/reconcile', (req, res) => {
     'SELECT id, name, date, categoryId FROM obligations ORDER BY date ASC'
   ).all();
 
+  if (obligations.length === 0) {
+    return res.json({ ok: true, matched: 0, applied: 0 });
+  }
+
+  // matchObligations (core/reconcile.mjs) only ever matches within the same calendar month as
+  // the obligation, so the transaction scan only needs to cover the months obligations actually
+  // fall in — previously this loaded every transaction ever imported. obligations is already
+  // sorted by date ASC, so the first/last rows give the range without a separate MIN/MAX query.
+  const minMonth = obligations[0].date.slice(0, 7);
+  const maxMonth = obligations[obligations.length - 1].date.slice(0, 7);
+
   const transactions = db.prepare(`
     SELECT id, postedDate, amountCents, merchant, rawDescription,
            isTransfer, isCreditCardPayment, obligationId, categoryId
     FROM transactions
-  `).all();
+    WHERE substr(postedDate,1,7) BETWEEN ? AND ?
+  `).all(minMonth, maxMonth);
 
   const matches = matchObligations(obligations, transactions);
 
@@ -118,6 +133,7 @@ router.post('/obligations', (req, res) => {
     INSERT INTO obligations (name, date, typicalCents, linkedGoalId, source, confirmed, categoryId)
     VALUES (?, ?, ?, ?, ?, 1, ?)
   `).run(name, date, typicalCents ?? null, linkedGoalId ?? null, source ?? 'manual', categoryId ?? null);
+  invalidatePlanningCache();
   res.status(201).json(db.prepare('SELECT * FROM obligations WHERE id=?').get(r.lastInsertRowid));
 });
 
@@ -130,6 +146,7 @@ router.put('/obligations/:id', (req, res) => {
   ]);
   if (sets.length) {
     db.prepare(`UPDATE obligations SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
+    invalidatePlanningCache();
   }
   const ob = db.prepare('SELECT * FROM obligations WHERE id=?').get(id);
   if (!ob) return res.status(404).json({ error: 'not found' });
@@ -139,6 +156,7 @@ router.put('/obligations/:id', (req, res) => {
 router.delete('/obligations/:id', (req, res) => {
   const result = db.prepare('DELETE FROM obligations WHERE id=?').run(req.params.id);
   if (result.changes === 0) return res.status(404).json({ error: 'not found' });
+  invalidatePlanningCache();
   res.json({ deleted: true });
 });
 

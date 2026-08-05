@@ -4,10 +4,49 @@ import { buildPatch } from '../lib/patch.mjs';
 
 const router = Router();
 
-function getHistory(assetId) {
-  return db.prepare(
-    'SELECT id, date, balanceCents, notes FROM asset_balance_history WHERE assetId=? ORDER BY date DESC LIMIT 24'
-  ).all(assetId);
+// Batches the per-asset history/YTD/YoY lookups GET /assets used to run inside a .map() (3
+// queries × N manual assets) into 3 total queries using window functions, keyed by assetId.
+// Empty `ids` short-circuits before hitting SQLite — `IN ()` with no values is a syntax error.
+function getHistoryBatch(ids, today, yearStart) {
+  const empty = { historyByAsset: new Map(), ytdByAsset: new Map(), yoyByAsset: new Map() };
+  if (ids.length === 0) return empty;
+
+  const placeholders = ids.map(() => '?').join(',');
+
+  const historyRows = db.prepare(`
+    SELECT assetId, id, date, balanceCents, notes FROM (
+      SELECT assetId, id, date, balanceCents, notes,
+             ROW_NUMBER() OVER (PARTITION BY assetId ORDER BY date DESC) AS rn
+      FROM asset_balance_history WHERE assetId IN (${placeholders})
+    ) WHERE rn <= 24
+    ORDER BY assetId, date DESC
+  `).all(...ids);
+
+  const ytdRows = db.prepare(`
+    SELECT assetId, balanceCents FROM (
+      SELECT assetId, balanceCents,
+             ROW_NUMBER() OVER (PARTITION BY assetId ORDER BY date DESC) AS rn
+      FROM asset_balance_history WHERE assetId IN (${placeholders}) AND date <= ?
+    ) WHERE rn = 1
+  `).all(...ids, yearStart);
+
+  const yoyRows = db.prepare(`
+    SELECT assetId, balanceCents FROM (
+      SELECT assetId, balanceCents,
+             ROW_NUMBER() OVER (PARTITION BY assetId ORDER BY date DESC) AS rn
+      FROM asset_balance_history WHERE assetId IN (${placeholders}) AND date <= date(?,'-1 year')
+    ) WHERE rn = 1
+  `).all(...ids, today);
+
+  const historyByAsset = new Map();
+  for (const row of historyRows) {
+    if (!historyByAsset.has(row.assetId)) historyByAsset.set(row.assetId, []);
+    historyByAsset.get(row.assetId).push({ id: row.id, date: row.date, balanceCents: row.balanceCents, notes: row.notes });
+  }
+  const ytdByAsset = new Map(ytdRows.map(r => [r.assetId, r.balanceCents]));
+  const yoyByAsset = new Map(yoyRows.map(r => [r.assetId, r.balanceCents]));
+
+  return { historyByAsset, ytdByAsset, yoyByAsset };
 }
 
 // GET /api/assets — full balance sheet with history summaries
@@ -29,23 +68,17 @@ router.get('/assets', (req, res) => {
     FROM manual_assets ORDER BY isLiability, name
   `).all();
 
-  // Attach balance history (last 24 entries) to each manual asset
-  const withHistory = manualAssets.map(a => {
-    const history = getHistory(a.id);
-    // YTD: balance at or before year start vs current
-    const ytdEntry = db.prepare(
-      `SELECT balanceCents FROM asset_balance_history WHERE assetId=? AND date<=? ORDER BY date DESC LIMIT 1`
-    ).get(a.id, yearStart);
-    const yoyEntry = db.prepare(
-      `SELECT balanceCents FROM asset_balance_history WHERE assetId=? AND date<=date(?,'-1 year') ORDER BY date DESC LIMIT 1`
-    ).get(a.id, today);
-    return {
-      ...a,
-      history,
-      ytdStartCents: ytdEntry?.balanceCents ?? null,
-      yoyStartCents: yoyEntry?.balanceCents ?? null,
-    };
-  });
+  // Attach balance history (last 24 entries) + YTD/YoY starting balances to each manual asset.
+  // Previously 3 queries per asset inside this .map() (N+1); now 3 total queries regardless of
+  // how many manual assets there are — see getHistoryBatch above.
+  const { historyByAsset, ytdByAsset, yoyByAsset } =
+    getHistoryBatch(manualAssets.map(a => a.id), today, yearStart);
+  const withHistory = manualAssets.map(a => ({
+    ...a,
+    history: historyByAsset.get(a.id) ?? [],
+    ytdStartCents: ytdByAsset.get(a.id) ?? null,
+    yoyStartCents: yoyByAsset.get(a.id) ?? null,
+  }));
 
   const bankAssets      = bankAccounts.filter(a => a.accountType === 'asset');
   const bankLiabilities = bankAccounts.filter(a => a.accountType === 'liability');
