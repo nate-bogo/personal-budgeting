@@ -1,22 +1,19 @@
 import { Router } from 'express';
 import db from '../db.mjs';
-import { runWaterfall, whatIf } from '../../core/waterfall.mjs';
+import { whatIf } from '../../core/waterfall.mjs';
+import { getPlanningState } from '../services/planning.mjs';
 
 const router = Router();
 
-function latestDiscretionary() {
-  const snap = db.prepare(
-    'SELECT discretionaryMonthlyCents FROM forecast_snapshots ORDER BY id DESC LIMIT 1'
-  ).get();
-  return snap?.discretionaryMonthlyCents ?? 0;
-}
-
 router.get('/goals', (req, res) => {
-  const goals = db.prepare('SELECT * FROM goals ORDER BY priority, id').all();
-  const debts = db.prepare('SELECT * FROM debts ORDER BY aprBasisPoints DESC, id').all();
-  const discretionaryCents = latestDiscretionary();
-  const waterfall = runWaterfall({ goals, debts, discretionaryCents, aprThresholdBasisPoints: 600 });
-  res.json({ goals, debts, waterfall, discretionaryCents });
+  const state = getPlanningState();
+  res.json({
+    goals: state.goals,
+    debts: state.debts,
+    waterfall: state.waterfall,
+    discretionaryCents: state.forecast.discretionary.monthlyDiscretionaryCents,
+    safeToSpend: state.safeToSpend,
+  });
 });
 
 router.post('/goals', (req, res) => {
@@ -98,10 +95,10 @@ router.post('/goals/whatif', (req, res) => {
   if (goalId === undefined || newMonthlyTargetCents === undefined) {
     return res.status(400).json({ error: 'goalId and newMonthlyTargetCents required' });
   }
-  const goals = db.prepare('SELECT * FROM goals ORDER BY priority, id').all();
-  const debts = db.prepare('SELECT * FROM debts ORDER BY aprBasisPoints DESC').all();
-  const discretionaryCents = latestDiscretionary();
-  const result = whatIf({ goals, debts, discretionaryCents, aprThresholdBasisPoints: 600, goalId, newMonthlyTargetCents });
+  const state = getPlanningState();
+  const discretionaryCents = state.forecast.discretionary.monthlyDiscretionaryCents;
+  const result = whatIf({ goals: state.goals, debts: state.debts, discretionaryCents,
+    aprThresholdBasisPoints: 600, goalId, newMonthlyTargetCents });
   res.json(result);
 });
 

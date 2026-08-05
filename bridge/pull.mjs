@@ -73,6 +73,13 @@ async function main() {
   const accountsResult = await mcpCall('list_accounts', {}, tokens.accessToken, sessionId);
   console.log(`  ${accountsResult.accounts.length} accounts`);
 
+  // Statement balance, due date, APR, min payment — needed for Safe to Spend to account for
+  // money already owed on a card before the next paycheck. Empty array back is normal for a
+  // user with no liability accounts.
+  console.log('Fetching liability details…');
+  const liabilitiesResult = await mcpCall('get_liabilities', {}, tokens.accessToken, sessionId);
+  console.log(`  ${liabilitiesResult.liabilities.length} liabilities`);
+
   const startDate = resolveStartDate();
   console.log(`Fetching transactions from ${startDate}…`);
   const transactions = await fetchAllTransactions(startDate, tokens.accessToken, sessionId);
@@ -83,6 +90,7 @@ async function main() {
     startDate,
     accounts:   accountsResult.accounts,
     totalNetWorth: accountsResult.totalNetWorth,
+    liabilities: liabilitiesResult.liabilities,
     transactions,
   };
   writeFileSync(DUMP_FILE, JSON.stringify(dump, null, 2));

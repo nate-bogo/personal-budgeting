@@ -154,3 +154,118 @@ test('transfers and credit-card payments excluded from recurring detection', () 
   });
   assert.equal(result.recurringItems.length, 0, 'transfers must be excluded from recurring detection');
 });
+
+// ── Pinned discretionary values ──
+//
+// Nothing previously asserted a concrete monthlyDiscretionaryCents (see BACKLOG / project
+// history) — test/waterfall.test.mjs just hardcodes a discretionary figure as an *input*.
+// These pin the actual formula down so a regression here is caught rather than silently
+// changing every downstream ETA and Safe to Spend figure.
+//
+// Both RENT_TXNS (monthly, exactly 30 days apart, $1,200) and WF_TXNS (biweekly, exactly 14
+// days apart, $87.50) recur at a perfectly regular interval with a constant amount, so their
+// per-item monthly amortization (amount * 30.44 / intervalDays) works out to an exact integer:
+//   rent:  120000 * 30.44 / 30 = 121760  →  WF: 8750 * 30.44 / 14 = 19025
+// With PAYCHECK_CONFIG ($2,400 biweekly, anchor = TODAY) over a 90-day horizon starting
+// 2026-06-27, exactly 6 paychecks land inside the window (07-11 through 09-19), so:
+//   monthlyIncomeCents = round(6 * 240000 / (90/30.44)) = 487040
+
+test('monthlyDiscretionaryCents is pinned for a known rent + groceries scenario', () => {
+  const result = buildForecast({
+    transactions: [...RENT_TXNS, ...WF_TXNS],
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  const d = result.discretionary;
+  assert.equal(d.monthlyIncomeCents, 487040);
+  assert.equal(d.monthlyCommittedCents, -140785);       // -(121760 + 19025)
+  assert.equal(d.monthlyObligationsCents, 0);
+  assert.equal(d.monthlyDiscretionaryCents, 346255);     // 487040 - 140785
+});
+
+test('obligations reduce monthlyDiscretionaryCents, amortized over the horizon', () => {
+  const result = buildForecast({
+    transactions: [...RENT_TXNS, ...WF_TXNS],
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [
+      { id: 1, name: 'Car registration', date: '2026-07-15', typicalCents: 90000, source: 'manual', confirmed: 1 },
+    ],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  const d = result.discretionary;
+  // 90000 / (90/30.44) = 30440 — a single dated obligation, amortized like income is.
+  assert.equal(d.monthlyObligationsCents, -30440);
+  assert.equal(d.monthlyDiscretionaryCents, 315815);     // 487040 - 140785 - 30440
+});
+
+test('a merchant that is both an obligation and a detected recurring item is counted once', () => {
+  const result = buildForecast({
+    transactions: RENT_TXNS,
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [
+      { id: 1, name: 'RENT PAYMENT', date: '2026-07-15', typicalCents: 120000, source: 'manual', confirmed: 1 },
+    ],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  const d = result.discretionary;
+  // Rent is suppressed from monthlyCommittedCents because an obligation with the same
+  // normalized name exists — if it weren't, this would double-count the same real cost.
+  assert.equal(d.monthlyCommittedCents, 0);
+  assert.equal(d.monthlyObligationsCents, -40587);        // 120000 / (90/30.44), rounded
+  assert.equal(d.monthlyDiscretionaryCents, 446453);       // 487040 + 0 - 40587
+
+  // And the timeline must not carry a duplicate 'recurring' event for the same merchant.
+  const day = result.timeline.find(d => d.date === '2026-07-15');
+  const recurringHit = day?.events.find(e => e.source === 'recurring' && e.merchant === 'RENT PAYMENT');
+  assert.ok(!recurringHit, 'rent should not also appear as a recurring-sourced event once it is an obligation');
+});
+
+test('quarterly recurring item is detected and amortized into monthly committed', () => {
+  const txns = makeTxns('CAR INSURANCE PREMIUM', ['2026-01-01', '2026-04-02'], -30000);
+  const result = buildForecast({
+    transactions: txns,
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  const item = result.recurringItems.find(r => r.merchant === 'CAR INSURANCE PREMIUM');
+  assert.ok(item, 'quarterly item should be detected as recurring');
+  assert.equal(item.frequency, 'quarterly');
+  assert.equal(item.intervalDays, 91);
+  // 30000 * 30.44 / 91 = 10035.16..., previously this was silently dropped entirely
+  // (frequency buckets stopped at 'monthly').
+  assert.equal(result.discretionary.monthlyCommittedCents, -10035);
+});
+
+test('annual recurring item is detected and amortized into monthly committed', () => {
+  const txns = makeTxns('ANNUAL MEMBERSHIP DUES', ['2025-01-01', '2026-01-01'], -60000);
+  const result = buildForecast({
+    transactions: txns,
+    paycheckConfig: PAYCHECK_CONFIG,
+    obligations: [],
+    currentBalanceCents: 500000,
+    horizonDays: 90,
+    bufferCents: BUFFER,
+    todayDate: TODAY,
+  });
+  const item = result.recurringItems.find(r => r.merchant === 'ANNUAL MEMBERSHIP DUES');
+  assert.ok(item, 'annual item should be detected as recurring');
+  assert.equal(item.frequency, 'annual');
+  assert.equal(item.intervalDays, 365);
+  // 60000 * 30.44 / 365 = 5003.83..., previously invisible to the discretionary number
+  // regardless of forecast horizon since it would never be re-classified as any other bucket.
+  assert.equal(result.discretionary.monthlyCommittedCents, -5004);
+});

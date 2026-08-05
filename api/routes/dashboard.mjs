@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../db.mjs';
+import { getPlanningState } from '../services/planning.mjs';
 
 const router = Router();
 
@@ -73,6 +74,7 @@ function handleMonth(req, res) {
   `).all(monthOffset(period, -5), period);
 
   const totalExpenseCents = expenseCents - unmatchedObligationCents;
+  const { safeToSpend, dataFreshness } = getPlanningState();
   res.json({
     mode: 'month', period,
     counts, accountBalances: accounts,
@@ -84,6 +86,8 @@ function handleMonth(req, res) {
     discretionaryCents: incomeCents + totalExpenseCents,
     categoryBreakdown, trend,
     earliestPeriod: getEarliestPeriod(),
+    safeToSpend,
+    dataFreshness,
   });
 }
 
@@ -109,6 +113,17 @@ function handleWeek(req, res) {
     FROM transactions t JOIN categories c ON c.id = t.categoryId
     WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
       AND c.type='expense' AND t.postedDate BETWEEN ? AND ?
+  `).get(weekStart, weekEnd).total;
+
+  // Obligations due this week with no matched transaction — add as projected expenses.
+  // Month mode has always done this (see handleMonth above); week mode silently didn't,
+  // so the two modes' "Net" figures could disagree for no reason a user could see.
+  const unmatchedObligationCents = db.prepare(`
+    SELECT COALESCE(SUM(typicalCents), 0) AS total
+    FROM obligations
+    WHERE date BETWEEN ? AND ?
+      AND typicalCents IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.obligationId = obligations.id)
   `).get(weekStart, weekEnd).total;
 
   const uncategorizedCents = db.prepare(`
@@ -155,13 +170,21 @@ function handleWeek(req, res) {
     };
   });
 
+  const totalExpenseCents = expenseCents - unmatchedObligationCents;
+  const { safeToSpend, dataFreshness } = getPlanningState();
   res.json({
     mode: 'week', period: weekStart, weekStart, weekEnd,
     counts, accountBalances: accounts,
-    incomeCents, expenseCents, uncategorizedCents,
-    discretionaryCents: incomeCents + expenseCents,
+    incomeCents,
+    expenseCents: totalExpenseCents,
+    txnExpenseCents: expenseCents,
+    unmatchedObligationCents,
+    uncategorizedCents,
+    discretionaryCents: incomeCents + totalExpenseCents,
     categoryBreakdown, trend,
     earliestPeriod: getEarliestPeriod(),
+    safeToSpend,
+    dataFreshness,
   });
 }
 

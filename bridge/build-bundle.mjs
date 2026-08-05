@@ -23,6 +23,41 @@ function mapAccountType(type) {
   return ['credit', 'loan'].includes(type) ? 'liability' : 'asset';
 }
 
+// Statement/rate detail from get_liabilities, keyed onto the matching account. Fields are
+// optional and additive — an account with no liability record on file (or a depository
+// account, which never has one) just gets nulls, same as before this existed.
+function mapLiabilityDetail(liability) {
+  if (!liability) {
+    return { statementBalanceCents: null, statementDueDate: null, minimumPaymentCents: null,
+             aprBasisPoints: null, creditLimitCents: null };
+  }
+  if (liability.type === 'credit') {
+    const purchaseApr = (liability.aprs ?? []).find(a => a.aprType === 'purchase_apr');
+    return {
+      // statementBalanceCents is stored positive = owed (matches get_liabilities), not the
+      // "positive = money in" convention transactions use — see schema/migrations/012.
+      statementBalanceCents: liability.lastStatementBalance != null
+        ? Math.round(liability.lastStatementBalance * 100) : null,
+      statementDueDate:    liability.nextPaymentDueDate ?? null,
+      minimumPaymentCents: liability.minimumPaymentAmount != null
+        ? Math.round(liability.minimumPaymentAmount * 100) : null,
+      aprBasisPoints:      purchaseApr ? Math.round(purchaseApr.aprPercentage * 100) : null,
+      creditLimitCents:    liability.balanceLimit != null ? Math.round(liability.balanceLimit * 100) : null,
+    };
+  }
+  // Student loan / mortgage: no billing-cycle statement balance the same way a card has one —
+  // capture rate and next payment due date only.
+  return {
+    statementBalanceCents: null,
+    statementDueDate:    liability.nextPaymentDueDate ?? null,
+    minimumPaymentCents: liability.minimumPaymentAmount != null
+      ? Math.round(liability.minimumPaymentAmount * 100) : null,
+    aprBasisPoints:      liability.interestRatePercentage != null
+      ? Math.round(liability.interestRatePercentage * 100) : null,
+    creditLimitCents:    null,
+  };
+}
+
 // Detect transfer and credit-card-payment flags from Plaid category taxonomy.
 // These transactions are excluded from spend totals to prevent double-counting.
 function classifyCategory(category, subcategory) {
@@ -33,15 +68,18 @@ function classifyCategory(category, subcategory) {
   return { isTransfer, isCreditCardPayment };
 }
 
-function buildAccounts(raw) {
+function buildAccounts(raw, liabilities) {
+  const liabilityByAccountId = new Map((liabilities ?? []).map(l => [l.accountId, l]));
   return raw.map(a => ({
     sourceAccountId: a.id,           // "ACT-000001"
     name:            a.name,
     institution:     a.institution,
     accountType:     mapAccountType(a.type),
+    accountSubtype:  a.subtype ?? null,   // "checking" | "savings" | "credit card" | ...
     lastFour:        a.mask ?? null,
     // normalizedBalance is already positive=asset, negative=liability — matches our sign convention.
     balanceCents:    Math.round(a.normalizedBalance * 100),
+    ...mapLiabilityDetail(liabilityByAccountId.get(a.id)),
   }));
 }
 
@@ -73,7 +111,7 @@ function main() {
     throw new Error('data/raw-dump.json not found — run: node bridge/pull.mjs');
   }
 
-  const accounts     = buildAccounts(dump.accounts);
+  const accounts     = buildAccounts(dump.accounts, dump.liabilities);
   const transactions = buildTransactions(dump.transactions);
 
   const bundle = {

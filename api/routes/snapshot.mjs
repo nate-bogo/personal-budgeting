@@ -1,55 +1,52 @@
 import { Router } from 'express';
-import db from '../db.mjs';
 import { formatDollars } from '../../core/money.mjs';
+import { getPlanningState } from '../services/planning.mjs';
 
 const router = Router();
 
-function addDays(dateStr, n) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
-
 router.get('/snapshot', (req, res) => {
-  const today = new Date().toISOString().slice(0, 10);
+  const state = getPlanningState();
+  const { safeToSpend, waterfall, goals, dataFreshness } = state;
 
-  const snap = db.prepare(
-    'SELECT discretionaryMonthlyCents, payloadJSON FROM forecast_snapshots ORDER BY id DESC LIMIT 1'
-  ).get();
-
-  const settings = db.prepare('SELECT key, value FROM settings').all();
-  const S = Object.fromEntries(settings.map(r => [r.key, r.value]));
-
-  let nextPaycheck = null;
-  if (S['paycheck.anchorDate'] && S['paycheck.periodDays']) {
-    const period = parseInt(S['paycheck.periodDays'], 10);
-    let d = S['paycheck.anchorDate'];
-    while (d <= today) d = addDays(d, period);
-    nextPaycheck = d;
+  // Headline is the period figure — "spend this much before payday" is the actionable number
+  // for a phone glance. When period isn't available, the reason matters: a missing pay date is
+  // a settings gap, but an unknown liquid balance means "we can't compute this at all yet" —
+  // silently falling back to the monthly figure there would look like an answer when it isn't one.
+  let headlineCents = safeToSpend.period?.safeToSpendNowCents ?? null;
+  let headlineLabel;
+  if (safeToSpend.period) {
+    headlineLabel = `Safe to spend through ${safeToSpend.period.periodEnd}`;
+  } else if (safeToSpend.periodUnavailableReason === 'liquid-balance-unknown') {
+    headlineLabel = 'Unknown — account type data missing. Run a bank sync to see this figure.';
+  } else {
+    headlineCents = safeToSpend.monthly.safeToSpendMonthlyCents;
+    headlineLabel = 'Monthly safe to spend — after committed recurring expenses and goal contributions';
   }
 
-  const goals = db.prepare("SELECT * FROM goals WHERE status='active' ORDER BY priority, id").all();
-  const disc  = snap?.discretionaryMonthlyCents ?? 0;
-
-  const topUnfunded = goals.find(g => g.targetCents !== null && (g.currentCents ?? 0) < g.targetCents);
+  const activeGoals = (goals ?? []).filter(g => g.status === 'active');
+  const topUnfunded = activeGoals.find(g => g.targetCents !== null && (g.currentCents ?? 0) < g.targetCents);
   let topGoal = null;
-  if (topUnfunded && disc > 0) {
-    const eta = Math.ceil((topUnfunded.targetCents - (topUnfunded.currentCents ?? 0)) / disc);
-    topGoal = { name: topUnfunded.name, etaMonths: eta };
-  }
-
-  let crunchWindows = [];
-  if (snap?.payloadJSON) {
-    try { crunchWindows = JSON.parse(snap.payloadJSON).crunchWindows ?? []; } catch (_) {}
+  if (topUnfunded) {
+    // Read the goal's own allocation and ETA straight from the waterfall rather than
+    // re-deriving it here, so this can never drift from what the Goals tab shows.
+    const alloc = waterfall.allocations.find(a => a.id === topUnfunded.id);
+    if (alloc && alloc.etaMonths !== null) {
+      topGoal = { name: topUnfunded.name, etaMonths: alloc.etaMonths };
+    }
   }
 
   res.json({
-    asOf:                today,
-    monthlyDiscretionary: formatDollars(disc) + '/mo',
-    discretionaryCents:  disc,
-    nextPaycheck,
+    asOf: state.today,
+    headline: headlineCents !== null ? formatDollars(headlineCents) : null,
+    headlineLabel,
+    safeToSpendCents: headlineCents,
+    monthlyDiscretionary: formatDollars(safeToSpend.monthly.safeToSpendMonthlyCents) + '/mo',
+    discretionaryCents: safeToSpend.monthly.safeToSpendMonthlyCents,
+    nextPaycheck: safeToSpend.period?.periodEnd ?? null,
     topGoal,
-    crunchWindows,
-    snapshotAge: snap ? 'available' : 'none — run forecast first',
+    crunchWindows: state.forecast.crunchWindows,
+    dataFreshness,
+    safeToSpend,
   });
 });
 
