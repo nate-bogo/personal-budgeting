@@ -1,4 +1,5 @@
 // Pure function — no I/O, no DB access.
+import { isSpendEligible } from './spend.mjs';
 
 function normalizeName(s) {
   return (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -35,8 +36,7 @@ export function matchObligations(obligations, transactions) {
 
     const candidates = transactions.filter(t => {
       if (claimed.has(t.id))           return false;
-      if (t.isTransfer)                return false;
-      if (t.isCreditCardPayment)       return false;
+      if (!isSpendEligible(t))         return false; // excludes transfers + credit-card payments
       if ((t.amountCents ?? 0) >= 0)   return false; // must be outflow
       if (t.postedDate.slice(0, 7) !== obMonth) return false;
 

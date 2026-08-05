@@ -1,4 +1,5 @@
 // Pure functions — no I/O, no DB access.
+import { isSpendEligible } from './spend.mjs';
 
 function addDays(dateStr, n) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -12,9 +13,7 @@ function diffDays(a, b) {
 }
 
 function detectRecurring(transactions) {
-  const eligible = transactions.filter(
-    t => !t.isTransfer && !t.isCreditCardPayment && !t.isPending
-  );
+  const eligible = transactions.filter(t => isSpendEligible(t) && !t.isPending);
 
   const byMerchant = {};
   for (const t of eligible) {

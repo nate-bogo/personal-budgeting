@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import db from '../db.mjs';
 import { getPlanningState } from '../services/planning.mjs';
+import { SPEND_FILTER_SQL_T } from '../../core/spend.mjs';
 
 const router = Router();
 
@@ -26,14 +27,14 @@ function handleMonth(req, res) {
   const incomeCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND c.type='income' AND substr(t.postedDate,1,7)=?
   `).get(period).total;
 
   const expenseCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND c.type='expense' AND substr(t.postedDate,1,7)=?
   `).get(period).total;
 
@@ -49,7 +50,7 @@ function handleMonth(req, res) {
   const uncategorizedCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND t.categoryId IS NULL AND t.amountCents < 0
       AND substr(t.postedDate,1,7)=?
   `).get(period).total;
@@ -58,7 +59,7 @@ function handleMonth(req, res) {
     SELECT c.id AS categoryId, c.name AS categoryName, c.type AS categoryType,
            COALESCE(SUM(t.amountCents), 0) AS totalCents, COUNT(*) AS txnCount
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND substr(t.postedDate,1,7)=?
     GROUP BY t.categoryId ORDER BY c.type ASC, totalCents ASC
   `).all(period);
@@ -68,7 +69,7 @@ function handleMonth(req, res) {
       COALESCE(SUM(CASE WHEN c.type='income'  THEN t.amountCents ELSE 0 END), 0) AS incomeCents,
       COALESCE(SUM(CASE WHEN c.type='expense' THEN t.amountCents ELSE 0 END), 0) AS expenseCents
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND substr(t.postedDate,1,7) BETWEEN ? AND ?
     GROUP BY month ORDER BY month ASC
   `).all(monthOffset(period, -5), period);
@@ -108,14 +109,14 @@ function handleWeek(req, res) {
   const incomeCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND c.type='income' AND t.postedDate BETWEEN ? AND ?
   `).get(weekStart, weekEnd).total;
 
   const expenseCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND c.type='expense' AND t.postedDate BETWEEN ? AND ?
   `).get(weekStart, weekEnd).total;
 
@@ -133,7 +134,7 @@ function handleWeek(req, res) {
   const uncategorizedCents = db.prepare(`
     SELECT COALESCE(SUM(t.amountCents), 0) AS total
     FROM transactions t
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND t.categoryId IS NULL AND t.amountCents < 0
       AND t.postedDate BETWEEN ? AND ?
   `).get(weekStart, weekEnd).total;
@@ -142,7 +143,7 @@ function handleWeek(req, res) {
     SELECT c.id AS categoryId, c.name AS categoryName, c.type AS categoryType,
            COALESCE(SUM(t.amountCents), 0) AS totalCents, COUNT(*) AS txnCount
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND t.postedDate BETWEEN ? AND ?
     GROUP BY t.categoryId ORDER BY c.type ASC, totalCents ASC
   `).all(weekStart, weekEnd);
@@ -159,7 +160,7 @@ function handleWeek(req, res) {
       COALESCE(SUM(CASE WHEN c.type='income'  THEN t.amountCents ELSE 0 END), 0) AS incomeCents,
       COALESCE(SUM(CASE WHEN c.type='expense' THEN t.amountCents ELSE 0 END), 0) AS expenseCents
     FROM transactions t JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       AND t.postedDate BETWEEN ? AND ?
     GROUP BY t.postedDate
   `).all(weeks[0].weekStart, weeks[7].weekEnd);

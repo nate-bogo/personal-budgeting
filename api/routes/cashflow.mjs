@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../db.mjs';
+import { isSpendEligible } from '../../core/spend.mjs';
 
 const router = Router();
 
@@ -21,7 +22,10 @@ router.get('/cashflow', (req, res) => {
     return res.json({ periods: [], paycheckCents: null, message: 'No pay dates loaded' });
   }
 
-  // Estimate paycheck amount from recent actual income transactions
+  // Estimate paycheck amount from recent actual income transactions. Only excludes transfers,
+  // not the full SPEND_FILTER_SQL pair (core/spend.mjs) — isCreditCardPayment marks the payer
+  // side of a card payment, which is never categorized as income, so it's not a relevant filter
+  // here the way it is for spend totals.
   const incomeEst = db.prepare(`
     SELECT AVG(amountCents) AS avg, COUNT(*) AS cnt
     FROM transactions t
@@ -73,7 +77,7 @@ router.get('/cashflow', (req, res) => {
         if (t.postedDate < start || t.postedDate >= end) continue;
         txnCount++;
         if (t.amountCents > 0 && t.catType === 'income') incomeCents += t.amountCents;
-        else if (t.amountCents < 0 && t.catType === 'expense' && !t.isTransfer && !t.isCreditCardPayment) {
+        else if (t.amountCents < 0 && t.catType === 'expense' && isSpendEligible(t)) {
           expenseCents += t.amountCents;
         }
       }

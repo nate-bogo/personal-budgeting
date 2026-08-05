@@ -7,6 +7,7 @@ import { Router } from 'express';
 import db from '../db.mjs';
 import { applyRules } from '../../core/rules.mjs';
 import { asyncHandler } from '../middleware/errors.mjs';
+import { SPEND_FILTER_SQL } from '../../core/spend.mjs';
 
 const router = Router();
 
@@ -68,8 +69,7 @@ router.post('/categorize', asyncHandler(async (req, res) => {
       AND categoryId IS NULL
       AND suggestedCategoryId IS NULL
       AND COALESCE(normalizedMerchant, merchant) IS NOT NULL
-      AND isTransfer=0
-      AND isCreditCardPayment=0
+      AND ${SPEND_FILTER_SQL}
     GROUP BY COALESCE(normalizedMerchant, merchant)
     ORDER BY txnCount DESC
     LIMIT 200
@@ -180,7 +180,7 @@ router.post('/categorize/generate-categories', asyncHandler(async (req, res) => 
       COUNT(*) AS txnCount,
       AVG(amountCents) AS avgAmt
     FROM transactions
-    WHERE isTransfer=0 AND isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL}
       AND COALESCE(normalizedMerchant, merchant) IS NOT NULL
     GROUP BY COALESCE(normalizedMerchant, merchant)
     ORDER BY txnCount DESC
@@ -306,7 +306,7 @@ router.post('/recategorize', (req, res) => {
 
   const uncategorized = db.prepare(`
     SELECT id, normalizedMerchant, rawDescription, accountId, amountCents
-    FROM transactions WHERE categoryId IS NULL AND isTransfer=0 AND isCreditCardPayment=0
+    FROM transactions WHERE categoryId IS NULL AND ${SPEND_FILTER_SQL}
   `).all();
 
   const update = db.prepare(`

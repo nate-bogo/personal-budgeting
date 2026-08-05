@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../db.mjs';
+import { SPEND_FILTER_SQL, SPEND_FILTER_SQL_T } from '../../core/spend.mjs';
 
 const router = Router();
 
@@ -141,7 +142,7 @@ router.get('/merchants/monthly-avg', (req, res) => {
     FROM transactions
     WHERE (normalizedMerchant = @m OR merchant = @m)
       AND amountCents < 0
-      AND isTransfer = 0 AND isCreditCardPayment = 0
+      AND ${SPEND_FILTER_SQL}
     GROUP BY month
     ORDER BY month
   `).all({ m: merchant });
@@ -161,7 +162,7 @@ router.get('/merchants/top', (req, res) => {
       MAX(c.name) AS categoryName
     FROM transactions t
     LEFT JOIN categories c ON c.id = t.categoryId
-    WHERE t.isTransfer=0 AND t.isCreditCardPayment=0
+    WHERE ${SPEND_FILTER_SQL_T}
       ${uncategorizedOnly ? 'AND t.categoryId IS NULL' : ''}
       AND COALESCE(t.normalizedMerchant, t.merchant) IS NOT NULL
     GROUP BY COALESCE(t.normalizedMerchant, t.merchant)

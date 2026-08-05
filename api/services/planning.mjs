@@ -11,6 +11,7 @@ import db from '../db.mjs';
 import { buildForecast } from '../../core/forecast.mjs';
 import { runWaterfall } from '../../core/waterfall.mjs';
 import { computeSafeToSpend } from '../../core/safe-to-spend.mjs';
+import { SPEND_FILTER_SQL } from '../../core/spend.mjs';
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -149,8 +150,7 @@ export function getPlanningState({ horizonDaysOverride } = {}) {
            categoryId, isTransfer, isCreditCardPayment, isPending
     FROM transactions
     WHERE postedDate >= date(?, '-400 days')
-      AND isTransfer = 0
-      AND isCreditCardPayment = 0
+      AND ${SPEND_FILTER_SQL}
     ORDER BY postedDate ASC
   `).all(today);
 
