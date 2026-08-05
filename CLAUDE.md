@@ -6,16 +6,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A local-first personal financial planning tool for one user (Windows 11 host). The full build spec is in `personal-financial-planner-plan.md` — read it before implementing anything. This CLAUDE.md summarizes the non-negotiable constraints and architecture for quick orientation.
 
-**Status:** Phases 0–5 are all built out (ingest spine, dashboard, forecast, goals waterfall, calendar/obligations, phone snapshot). The bridge (`bridge/`) is implemented, not just scaffolded — treat it as live code, not a future-phase placeholder (`bridge/README.md` is stale on this point). See `TECH_DEBT.md` for known technical issues and `BACKLOG.md` for known deviations, open follow-ups, and product ideas.
+**Status:** Phases 0–5 are all built out (ingest spine, dashboard, forecast, goals waterfall, calendar/obligations, phone snapshot). The bridge (`bridge/`) is implemented, not just scaffolded — treat it as live code, not a future-phase placeholder. See `TECH_DEBT.md` for known technical issues and `BACKLOG.md` for known deviations, open follow-ups, and product ideas.
 
 ## Build commands (reference Node/Express stack)
 
 ```bash
 npm install
-node schema/migrate.mjs          # run migrations + seed categories
-npm run seed                     # load synthetic fixtures (no bank needed)
-node ingest/ingest.mjs --bundle fixtures/seed.json
-npm run api                      # starts API at http://127.0.0.1:PORT
+node schema/migrate.mjs          # run migrations + seed categories/pay-dates
+npm run seed                     # ingest fixtures/seed.json, then seed demo goals/debts/settings
+                                  # (schema/seed-demo-data.mjs) — no bank needed
+npm run api                      # starts API at http://0.0.0.0:PORT — requires API_SHARED_SECRET
+                                  # in .env (server refuses to start without it); open
+                                  # http://127.0.0.1:PORT/?k=<secret> once to persist it
 npm run dev                      # nodemon; restarts on changes under api/ and core/
 npm test                         # unit tests over core/ (pure, fast)
 node --test test/forecast.test.mjs   # run a single test file
@@ -58,11 +60,15 @@ All planning logic lives here and is unit-tested against synthetic fixtures with
 - **`waterfall.mjs`** — top-down goal allocation: (1) starter buffer → (2) emergency fund → (3) high-APR debts (above ~6–7% APR threshold, decided by `aprBasisPoints`) → (4) sinking/travel/457b in parallel. Computes per-goal ETAs and what-if diffs.
 - **`dedup.mjs`** — reconcile logic for ingest; diffs machine-owned fields between an existing row and an incoming one.
 - **`rules.mjs`** — first-match-wins rule engine for auto-categorization; user rules at priority 0 (ahead of seeds).
-- **`spend.mjs`** — sums outflow transactions excluding transfers and credit-card payments; the single defense against double-counting a card purchase + its payment.
-- **`merchant.mjs`** — normalizes raw merchant strings (strips processor prefixes like `SQ *`/`TST *`, trailing entity suffixes, store numbers) for recurring-detection and reconciliation matching.
+- **`spend.mjs`** — the single defense against double-counting a card purchase + its payment: `SPEND_FILTER_SQL`/`SPEND_FILTER_SQL_T` (raw SQL fragments) and `isSpendEligible()` (in-memory) are the one definition of "exclude transfers and credit-card payments," used by every spend-aggregating query and filter in `api/` and `core/`. `calcSpendCents()` is the in-memory-array convenience wrapper around the same predicate.
+- **`merchant.mjs`** — `normalizeMerchant()` strips processor prefixes (`SQ *`/`TST *`/`AMZN*`), trailing entity suffixes, store numbers, and zip/state codes for recurring-detection and display. `normalizeName()` is a looser lowercase-and-strip-punctuation normalization for comparing an obligation's user-typed name against a merchant string (used by `forecast.mjs`'s obligation-suppression and `reconcile.mjs`'s fuzzy matching — kept in sync by living in one place).
 - **`reconcile.mjs`** — matches calendar obligations to actual transactions by normalized merchant name + proximity in date, never assigning one transaction to two obligations.
+- **`safe-to-spend.mjs`** — the third pipeline stage after forecast → waterfall: deducts the full goal-waterfall allocation from the forecast's discretionary figure to produce the "Safe to Spend" number, at both a monthly and a per-pay-period horizon.
+- **`dates.mjs`** — `addDays`/`diffDays` (signed) /`absDiffDays` (unsigned — `reconcile.mjs`'s closest-date sort needs this distinct contract). Shared by every module above instead of each keeping its own copy.
 
 The key test the double-counting fixture must assert: a card purchase followed by its payment counts once (the purchase); the payment is excluded from totals.
+
+`api/services/planning.mjs`'s `getPlanningState()` is the shared entry point that runs forecast → waterfall → Safe to Spend together (short-TTL memoized, invalidated explicitly by goal/debt/obligation mutation routes) — every route that needs any part of the pipeline calls this rather than reimplementing it.
 
 ## The ImportBundle contract (§5 of spec)
 
@@ -71,7 +77,7 @@ The bridge's only output — a versioned JSON document the rest of the system de
 ## SQLite setup
 
 - WAL mode + `busy_timeout` ~5s (bridge/ingest and API share the same file).
-- Schema via numbered, ordered, additive migrations in `schema/migrations/` (currently 001–011).
+- Schema via numbered, ordered, additive migrations in `schema/migrations/` (currently 001–014), each applied inside its own transaction (`schema/migrate.mjs`) so a mid-file failure can't leave partial schema with no record.
 - Required: uniqueness index on `transactions(accountId, sourceTransactionId)`; uniqueness index on `accounts(sourceType, sourceAccountId)`.
 - `data/finplan.sqlite`, `.env`, `data/backups/`, and real fixtures are gitignored.
 
