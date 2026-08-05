@@ -166,9 +166,11 @@ test('transfers and credit-card payments excluded from recurring detection', () 
 // days apart, $87.50) recur at a perfectly regular interval with a constant amount, so their
 // per-item monthly amortization (amount * 30.44 / intervalDays) works out to an exact integer:
 //   rent:  120000 * 30.44 / 30 = 121760  →  WF: 8750 * 30.44 / 14 = 19025
-// With PAYCHECK_CONFIG ($2,400 biweekly, anchor = TODAY) over a 90-day horizon starting
-// 2026-06-27, exactly 6 paychecks land inside the window (07-11 through 09-19), so:
-//   monthlyIncomeCents = round(6 * 240000 / (90/30.44)) = 487040
+// Income is amortized the same way, directly from PAYCHECK_CONFIG ($2,400 biweekly) rather than
+// occurrence-counting projectedPaychecks within the 90-day horizon (that used to catch 6 of them
+// for this specific anchor date, giving round(6 * 240000 / (90/30.44)) = 487040 — a figure that
+// depends on where the horizon boundary happens to fall, not on the paycheck's actual cadence):
+//   monthlyIncomeCents = round(240000 * 30.44 / 14) = 521829
 
 test('monthlyDiscretionaryCents is pinned for a known rent + groceries scenario', () => {
   const result = buildForecast({
@@ -181,10 +183,25 @@ test('monthlyDiscretionaryCents is pinned for a known rent + groceries scenario'
     todayDate: TODAY,
   });
   const d = result.discretionary;
-  assert.equal(d.monthlyIncomeCents, 487040);
+  assert.equal(d.monthlyIncomeCents, 521829);
   assert.equal(d.monthlyCommittedCents, -140785);       // -(121760 + 19025)
   assert.equal(d.monthlyObligationsCents, 0);
-  assert.equal(d.monthlyDiscretionaryCents, 346255);     // 487040 - 140785
+  assert.equal(d.monthlyDiscretionaryCents, 381044);     // 521829 - 140785
+});
+
+test('monthlyIncomeCents is stable across horizon length — the bug this amortization fixes', () => {
+  // Before amortizing income the same way expenses are, this figure swung by ~±7% depending on
+  // how many paychecks a given horizon happened to catch (see TECH_DEBT.md). A 97-day horizon
+  // still catches only 6 paychecks 07-11..09-19 the same as 90 days would with this anchor, so
+  // pin two different horizons and confirm the *rate* — not the day count — drives the number.
+  const base = { transactions: [], paycheckConfig: PAYCHECK_CONFIG, obligations: [],
+    currentBalanceCents: 500000, bufferCents: BUFFER, todayDate: TODAY };
+  const r90  = buildForecast({ ...base, horizonDays: 90  });
+  const r97  = buildForecast({ ...base, horizonDays: 97  });
+  const r180 = buildForecast({ ...base, horizonDays: 180 });
+  assert.equal(r90.discretionary.monthlyIncomeCents, 521829);
+  assert.equal(r97.discretionary.monthlyIncomeCents, 521829);
+  assert.equal(r180.discretionary.monthlyIncomeCents, 521829);
 });
 
 test('obligations reduce monthlyDiscretionaryCents, amortized over the horizon', () => {
@@ -202,7 +219,7 @@ test('obligations reduce monthlyDiscretionaryCents, amortized over the horizon',
   const d = result.discretionary;
   // 90000 / (90/30.44) = 30440 — a single dated obligation, amortized like income is.
   assert.equal(d.monthlyObligationsCents, -30440);
-  assert.equal(d.monthlyDiscretionaryCents, 315815);     // 487040 - 140785 - 30440
+  assert.equal(d.monthlyDiscretionaryCents, 350604);     // 521829 - 140785 - 30440
 });
 
 test('a merchant that is both an obligation and a detected recurring item is counted once', () => {
@@ -222,7 +239,7 @@ test('a merchant that is both an obligation and a detected recurring item is cou
   // normalized name exists — if it weren't, this would double-count the same real cost.
   assert.equal(d.monthlyCommittedCents, 0);
   assert.equal(d.monthlyObligationsCents, -40587);        // 120000 / (90/30.44), rounded
-  assert.equal(d.monthlyDiscretionaryCents, 446453);       // 487040 + 0 - 40587
+  assert.equal(d.monthlyDiscretionaryCents, 481242);       // 521829 + 0 - 40587
 
   // And the timeline must not carry a duplicate 'recurring' event for the same merchant.
   const day = result.timeline.find(d => d.date === '2026-07-15');

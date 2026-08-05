@@ -170,12 +170,24 @@ function buildTimeline(recurringExpenses, projectedPaychecks, obligations, today
     }));
 }
 
-function computeDiscretionary(projectedPaychecks, recurringExpenses, obligations, todayStr, horizonDays) {
+function computeDiscretionary(paycheckConfig, recurringExpenses, obligations, todayStr, horizonDays) {
   const months  = horizonDays / 30.44;
   const endDate = addDays(todayStr, horizonDays);
 
-  const totalIncome        = projectedPaychecks.reduce((s, p) => s + p.amountCents, 0);
-  const monthlyIncomeCents = Math.round(totalIncome / months);
+  // Amortized directly from the paycheck's own interval (amount * 30.44 / periodDays), the same
+  // way recurring expenses are below — NOT occurrence-counted from projectedPaychecks within the
+  // horizon window. Occurrence-counting is horizon-dependent and lumpy: a biweekly paycheck is
+  // 2.167 paychecks/month on average, but a 90-day window catches 6 or 7 depending on where the
+  // anchor date happens to land relative to today, a ~±7% swing that propagated into
+  // discretionary, the waterfall, and Safe to Spend for no economic reason. periodDays is the
+  // same nominal cadence used to project paycheck dates for the timeline (via
+  // officialPayDates/projectPaychecksByDates when available, which shift individual dates around
+  // holidays but don't change the average interval), so amortizing against it here stays
+  // accurate independent of horizon length.
+  const periodDays = paycheckConfig?.periodDays > 0 ? paycheckConfig.periodDays : null;
+  const monthlyIncomeCents = periodDays
+    ? Math.round(((paycheckConfig.amountCents ?? 0) * 30.44) / periodDays)
+    : 0;
 
   // Amortize each item to a monthly rate directly from its own interval (amount * 30.44 /
   // intervalDays), rather than counting occurrences that happen to fall inside the forecast
@@ -254,7 +266,7 @@ export function buildForecast({
 
   const timeline = buildTimeline(recurringExpenses, projectedPaychecks, obligations ?? [], todayDate, horizonDays);
 
-  const discretionary = computeDiscretionary(projectedPaychecks, recurringExpenses, obligations ?? [], todayDate, horizonDays);
+  const discretionary = computeDiscretionary(paycheckConfig, recurringExpenses, obligations ?? [], todayDate, horizonDays);
 
   const crunchWindows = findCrunchWindows(timeline, currentBalanceCents, bufferCents);
 
