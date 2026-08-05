@@ -33,8 +33,17 @@ const files   = readdirSync(migrDir).filter(f => f.endsWith('.sql')).sort();
 
 for (const file of files) {
   if (applied.has(file)) { console.log(`skip: ${file}`); continue; }
-  db.exec(readFileSync(join(migrDir, file), 'utf8'));
-  db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(file);
+  const sql = readFileSync(join(migrDir, file), 'utf8');
+  // Runs the migration's SQL and its _migrations bookkeeping insert as one transaction. Before
+  // this, a mid-file failure (e.g. one of several ALTER TABLEs in a migration) left partial
+  // schema applied with no row in _migrations to record it — the next run then re-attempted the
+  // whole file from the top and failed immediately on "duplicate column" for the part that had
+  // already gone through.
+  const applyMigration = db.transaction(() => {
+    db.exec(sql);
+    db.prepare('INSERT INTO _migrations (filename) VALUES (?)').run(file);
+  });
+  applyMigration();
   console.log(`applied: ${file}`);
 }
 

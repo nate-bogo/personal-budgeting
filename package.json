@@ -7,7 +7,7 @@
   },
   "scripts": {
     "migrate": "node schema/migrate.mjs",
-    "seed": "node ingest/ingest.mjs --bundle fixtures/seed.json",
+    "seed": "node ingest/ingest.mjs --bundle fixtures/seed.json && node schema/seed-demo-data.mjs",
     "api": "node api/server.mjs",
     "dev": "nodemon --watch api --watch core --ext mjs api/server.mjs",
     "test": "node --test \"test/*.mjs\""
