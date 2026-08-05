@@ -233,7 +233,7 @@ button.undo-btn:hover{background:#dee2e6}
       <div class="stat-label">Net (actual)</div>
       <div class="stat-value" id="val-surplus">—</div>
       <div class="stat-sub" id="val-unreviewed" style="display:none"></div>
-      <div class="stat-sub" style="color:#888;font-size:.68rem">income − expenses this period, not a spending allowance</div>
+      <div class="stat-sub" style="color:#888;font-size:.68rem">income − expenses this period (including unreviewed spend), not a spending allowance</div>
     </div>
     <div class="stat">
       <div class="stat-label">Income</div>
@@ -924,9 +924,12 @@ function renderDashboard(data) {
     expSub.style.display = 'none';
   }
 
+  // Net above already includes uncategorized spend (see api/routes/dashboard.mjs) so this isn't
+  // an addition on top — it's a breakdown of how much of Net is still sitting in the review
+  // backlog, not yet categorized.
   const unrev = document.getElementById('val-unreviewed');
   if (data.uncategorizedCents < 0) {
-    unrev.textContent   = `+${fmtDollarsAbs(Math.abs(data.uncategorizedCents))} unreviewed`;
+    unrev.textContent   = `${fmtDollarsAbs(Math.abs(data.uncategorizedCents))} of that is unreviewed spend`;
     unrev.style.display = '';
   } else {
     unrev.style.display = 'none';

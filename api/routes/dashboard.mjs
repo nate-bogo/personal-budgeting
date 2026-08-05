@@ -83,7 +83,11 @@ function handleMonth(req, res) {
     txnExpenseCents: expenseCents,
     unmatchedObligationCents,
     uncategorizedCents,
-    discretionaryCents: incomeCents + totalExpenseCents,
+    // uncategorizedCents is already a negative (outflow) figure, folded in here so Net isn't
+    // overstated by whatever's sitting in the review backlog — both incomeCents/expenseCents
+    // above are JOIN categories, which silently excludes anything not yet categorized. Still
+    // reported separately above so the UI can show how much of Net is unreviewed.
+    discretionaryCents: incomeCents + totalExpenseCents + uncategorizedCents,
     categoryBreakdown, trend,
     earliestPeriod: getEarliestPeriod(),
     safeToSpend,
@@ -180,7 +184,9 @@ function handleWeek(req, res) {
     txnExpenseCents: expenseCents,
     unmatchedObligationCents,
     uncategorizedCents,
-    discretionaryCents: incomeCents + totalExpenseCents,
+    // See handleMonth above — folded in so Net isn't overstated by the review backlog, still
+    // reported separately so the UI can show how much of Net is unreviewed.
+    discretionaryCents: incomeCents + totalExpenseCents + uncategorizedCents,
     categoryBreakdown, trend,
     earliestPeriod: getEarliestPeriod(),
     safeToSpend,
