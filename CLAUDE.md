@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A local-first personal financial planning tool for one user (Windows 11 host). The full build spec is in `personal-financial-planner-plan.md` — read it before implementing anything. This CLAUDE.md summarizes the non-negotiable constraints and architecture for quick orientation.
 
+**Status:** Phases 0–5 are all built out (ingest spine, dashboard, forecast, goals waterfall, calendar/obligations, phone snapshot). The bridge (`bridge/`) is implemented, not just scaffolded — treat it as live code, not a future-phase placeholder (`bridge/README.md` is stale on this point). See `TECH_DEBT.md` for known technical issues and `BACKLOG.md` for known deviations, open follow-ups, and product ideas.
+
 ## Build commands (reference Node/Express stack)
 
 ```bash
@@ -14,10 +16,13 @@ node schema/migrate.mjs          # run migrations + seed categories
 npm run seed                     # load synthetic fixtures (no bank needed)
 node ingest/ingest.mjs --bundle fixtures/seed.json
 npm run api                      # starts API at http://127.0.0.1:PORT
+npm run dev                      # nodemon; restarts on changes under api/ and core/
 npm test                         # unit tests over core/ (pure, fast)
+node --test test/forecast.test.mjs   # run a single test file
 ```
 
 **Real data path** (only after disk encryption is confirmed on):
+
 ```bash
 node bridge/pull.mjs
 node bridge/build-bundle.mjs --mode seed   # first full-history load
@@ -28,9 +33,9 @@ node bridge/build-bundle.mjs --mode seed   # first full-history load
 
 Three components, all on one Windows 11 host:
 
-- **Bridge** (`bridge/`) — the *only* code that calls financial institutions. Runs nightly via Windows Task Scheduler. Pulls from OpenBudget MCP → normalizes to `ImportBundle` JSON → writes to SQLite via the ingest step.
-- **Ingest** (`ingest/`) — CLI-only (not an API endpoint). Reads `ImportBundle` JSON, deduplicates against existing rows, writes to SQLite.
-- **API server** (`api/`) — Express, binds to `127.0.0.1` only. Reads/writes SQLite. Serves the web UI and JSON endpoints. Makes **no outbound calls to institutions**.
+- **Bridge** (`bridge/`) — the *only* code that calls financial institutions. `pull.mjs` and `mcp-client.mjs` call the OpenBudget MCP; `build-bundle.mjs` normalizes the pull into an `ImportBundle`; `auth.mjs` handles OpenBudget auth; `calendar.mjs` is the calendar-cost-suggestion scaffold for Phase 4. Runs nightly via Windows Task Scheduler (`run-nightly.cmd`).
+- **Ingest** (`ingest/ingest.mjs`) — CLI-only (not an API endpoint). Reads `ImportBundle` JSON, deduplicates against existing rows, writes to SQLite.
+- **API server** (`api/server.mjs`) — Express, **must** bind to `127.0.0.1` only (see `BACKLOG.md` — the current code deviates from this). Reads/writes SQLite. Serves the web UI (`web/index.html`, `web/snapshot.html`) and JSON endpoints under `api/routes/` (`transactions`, `review`, `dashboard`, `forecast`, `goals`, `obligations`, `snapshot`, `categorize`, `paydates`, `assets`, `cashflow`). Makes **no outbound calls to institutions**.
 
 The UI and all clients call the local API only — never SQLite directly, never the bank.
 
@@ -51,8 +56,11 @@ All planning logic lives here and is unit-tested against synthetic fixtures with
 
 - **`forecast.mjs`** — detects recurring items from ~6 months of history, projects paychecks from biweekly schedule, pulls obligations, builds a day-by-day 90-day timeline, computes the monthly discretionary number (return components, not just the total), flags crunch windows, writes a `forecast_snapshot`.
 - **`waterfall.mjs`** — top-down goal allocation: (1) starter buffer → (2) emergency fund → (3) high-APR debts (above ~6–7% APR threshold, decided by `aprBasisPoints`) → (4) sinking/travel/457b in parallel. Computes per-goal ETAs and what-if diffs.
-- **`dedup.mjs`** — reconcile logic for ingest.
+- **`dedup.mjs`** — reconcile logic for ingest; diffs machine-owned fields between an existing row and an incoming one.
 - **`rules.mjs`** — first-match-wins rule engine for auto-categorization; user rules at priority 0 (ahead of seeds).
+- **`spend.mjs`** — sums outflow transactions excluding transfers and credit-card payments; the single defense against double-counting a card purchase + its payment.
+- **`merchant.mjs`** — normalizes raw merchant strings (strips processor prefixes like `SQ *`/`TST *`, trailing entity suffixes, store numbers) for recurring-detection and reconciliation matching.
+- **`reconcile.mjs`** — matches calendar obligations to actual transactions by normalized merchant name + proximity in date, never assigning one transaction to two obligations.
 
 The key test the double-counting fixture must assert: a card purchase followed by its payment counts once (the purchase); the payment is excluded from totals.
 
@@ -63,7 +71,7 @@ The bridge's only output — a versioned JSON document the rest of the system de
 ## SQLite setup
 
 - WAL mode + `busy_timeout` ~5s (bridge/ingest and API share the same file).
-- Schema via numbered, ordered, additive migrations in `schema/migrations/`.
+- Schema via numbered, ordered, additive migrations in `schema/migrations/` (currently 001–011).
 - Required: uniqueness index on `transactions(accountId, sourceTransactionId)`; uniqueness index on `accounts(sourceType, sourceAccountId)`.
 - `data/finplan.sqlite`, `.env`, `data/backups/`, and real fixtures are gitignored.
 
@@ -73,7 +81,7 @@ Contains only `CATEGORIZER_API_KEY`. Gitignored. Keep the project on C: so Windo
 
 ## Phased build order
 
-Phase 0 (ingest spine) → Phase 1 (visibility/dashboard) → Phase 2 (forecast) → Phase 3 (goals waterfall) → Phase 4 (calendar layer) → Phase 5 (phone snapshot + consistency). Each phase ends shippable. See spec §12 for acceptance checks per phase.
+Phase 0 (ingest spine) → Phase 1 (visibility/dashboard) → Phase 2 (forecast) → Phase 3 (goals waterfall) → Phase 4 (calendar layer) → Phase 5 (phone snapshot + consistency). Each phase ends shippable. See spec §12 for acceptance checks per phase. All phases are currently built (see Status above); new work is maintenance, fixes, and additions on top rather than initial construction.
 
 ## What is explicitly out of scope
 
