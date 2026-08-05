@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import db from '../db.mjs';
 import { matchObligations } from '../../core/reconcile.mjs';
+import { buildPatch } from '../lib/patch.mjs';
 
 const router = Router();
 
@@ -120,19 +121,16 @@ router.post('/obligations', (req, res) => {
   res.status(201).json(db.prepare('SELECT * FROM obligations WHERE id=?').get(r.lastInsertRowid));
 });
 
+// Only columns present in req.body are touched (see api/lib/patch.mjs) — typicalCents,
+// linkedGoalId, and categoryId used to bind bare, silently wiping them on any partial edit.
 router.put('/obligations/:id', (req, res) => {
-  const { name, date, typicalCents, linkedGoalId, confirmed, categoryId } = req.body;
   const { id } = req.params;
-  db.prepare(`
-    UPDATE obligations SET
-      name         = COALESCE(?, name),
-      date         = COALESCE(?, date),
-      typicalCents = ?,
-      linkedGoalId = ?,
-      confirmed    = COALESCE(?, confirmed),
-      categoryId   = ?
-    WHERE id = ?
-  `).run(name, date, typicalCents, linkedGoalId, confirmed, categoryId ?? null, id);
+  const { sets, params } = buildPatch(req.body, [
+    'name', 'date', 'typicalCents', 'linkedGoalId', 'confirmed', 'categoryId',
+  ]);
+  if (sets.length) {
+    db.prepare(`UPDATE obligations SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
+  }
   const ob = db.prepare('SELECT * FROM obligations WHERE id=?').get(id);
   if (!ob) return res.status(404).json({ error: 'not found' });
   res.json(ob);

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import db from '../db.mjs';
 import { whatIf } from '../../core/waterfall.mjs';
 import { getPlanningState } from '../services/planning.mjs';
+import { buildPatch } from '../lib/patch.mjs';
 
 const router = Router();
 
@@ -27,21 +28,17 @@ router.post('/goals', (req, res) => {
   res.json(db.prepare('SELECT * FROM goals WHERE id=?').get(r.lastInsertRowid));
 });
 
+// Only columns present in req.body are touched (see api/lib/patch.mjs) — the shipped goal-edit
+// UI (web/index.html) sends just name/targetCents/currentCents/monthlyTargetCents, and this used
+// to bind `horizon`/`notes` bare, silently wiping both to NULL on every edit.
 router.put('/goals/:id', (req, res) => {
-  const { name, priority, targetCents, currentCents, monthlyTargetCents, horizon, status, notes } = req.body;
   const { id } = req.params;
-  db.prepare(`
-    UPDATE goals SET
-      name               = COALESCE(?, name),
-      priority           = COALESCE(?, priority),
-      targetCents        = ?,
-      currentCents       = COALESCE(?, currentCents),
-      monthlyTargetCents = ?,
-      horizon            = ?,
-      status             = COALESCE(?, status),
-      notes              = ?
-    WHERE id = ?
-  `).run(name, priority, targetCents, currentCents, monthlyTargetCents, horizon, status, notes, id);
+  const { sets, params } = buildPatch(req.body, [
+    'name', 'priority', 'targetCents', 'currentCents', 'monthlyTargetCents', 'horizon', 'status', 'notes',
+  ]);
+  if (sets.length) {
+    db.prepare(`UPDATE goals SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
+  }
   const goal = db.prepare('SELECT * FROM goals WHERE id=?').get(id);
   if (!goal) return res.status(404).json({ error: 'not found' });
   res.json(goal);

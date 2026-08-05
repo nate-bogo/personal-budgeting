@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../db.mjs';
+import { buildPatch } from '../lib/patch.mjs';
 
 const router = Router();
 
@@ -112,41 +113,20 @@ router.post('/assets', (req, res) => {
   res.status(201).json(db.prepare('SELECT * FROM manual_assets WHERE id=?').get(r.lastInsertRowid));
 });
 
-// PUT /api/assets/:id
+// PUT /api/assets/:id — only columns present in req.body are touched (see api/lib/patch.mjs).
+// Previously most of these 10+ fields bound bare, silently wiping any field the caller omitted.
 router.put('/assets/:id', (req, res) => {
   const { id } = req.params;
-  const {
-    name, assetType, accountSubtype, balanceCents, notes,
-    interestRateBps, termMonths, minimumPaymentCents, originalBalanceCents, originationDate,
-    annualContributionCents, employerContributionCents, isPretax, expectedReturnBps,
-  } = req.body;
+  const { sets, params } = buildPatch(req.body, [
+    'name', 'assetType', 'accountSubtype', 'balanceCents', 'notes',
+    'interestRateBps', 'termMonths', 'minimumPaymentCents', 'originalBalanceCents', 'originationDate',
+    'annualContributionCents', 'employerContributionCents',
+    ['isPretax', v => (v ? 1 : 0)],
+    'expectedReturnBps',
+  ]);
+  sets.push(`updatedAt = strftime('%Y-%m-%dT%H:%M:%fZ','now')`);
 
-  db.prepare(`
-    UPDATE manual_assets SET
-      name                    = COALESCE(?, name),
-      assetType               = COALESCE(?, assetType),
-      accountSubtype          = ?,
-      balanceCents            = COALESCE(?, balanceCents),
-      notes                   = ?,
-      interestRateBps         = ?,
-      termMonths              = ?,
-      minimumPaymentCents     = ?,
-      originalBalanceCents    = ?,
-      originationDate         = ?,
-      annualContributionCents      = ?,
-      employerContributionCents    = ?,
-      isPretax                = COALESCE(?, isPretax),
-      expectedReturnBps       = ?,
-      updatedAt               = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE id = ?
-  `).run(
-    name ?? null, assetType ?? null, accountSubtype ?? null, balanceCents ?? null, notes ?? null,
-    interestRateBps ?? null, termMonths ?? null, minimumPaymentCents ?? null,
-    originalBalanceCents ?? null, originationDate ?? null,
-    annualContributionCents ?? null, employerContributionCents ?? null,
-    isPretax != null ? (isPretax ? 1 : 0) : null,
-    expectedReturnBps ?? null, id,
-  );
+  db.prepare(`UPDATE manual_assets SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
 
   const asset = db.prepare('SELECT * FROM manual_assets WHERE id=?').get(id);
   if (!asset) return res.status(404).json({ error: 'not found' });
@@ -189,33 +169,25 @@ router.delete('/assets/:id/history/:hid', (req, res) => {
   res.json({ ok: true });
 });
 
-// PUT /api/accounts/:id/metadata — update rate/return/contribution metadata on a connected account
+// PUT /api/accounts/:id/metadata — update rate/return/contribution metadata on a connected
+// account. Only columns present in req.body are touched (see api/lib/patch.mjs). This is the
+// route TECH_DEBT.md's live repro was against: a body containing only
+// {"includeInLiquidBalance":0} used to silently wipe accountSubtype back to NULL because that
+// field bound bare with no COALESCE, unlike isPretax on the same route.
 router.put('/accounts/:id/metadata', (req, res) => {
   const { id } = req.params;
-  const {
-    interestRateBps, expectedReturnBps, annualContributionCents, employerContributionCents,
-    isPretax, accountSubtype, includeInLiquidBalance,
-  } = req.body;
-  db.prepare(`
-    UPDATE accounts SET
-      interestRateBps           = ?,
-      expectedReturnBps         = ?,
-      annualContributionCents   = ?,
-      employerContributionCents = ?,
-      isPretax                  = COALESCE(?, isPretax),
-      accountSubtype            = ?,
-      includeInLiquidBalance    = ?,
-      updatedAt                 = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE id = ?
-  `).run(
-    interestRateBps ?? null, expectedReturnBps ?? null,
-    annualContributionCents ?? null, employerContributionCents ?? null,
-    isPretax != null ? (isPretax ? 1 : 0) : null,
-    accountSubtype ?? null,
+  const { sets, params } = buildPatch(req.body, [
+    'interestRateBps', 'expectedReturnBps', 'annualContributionCents', 'employerContributionCents',
+    ['isPretax', v => (v ? 1 : 0)],
+    'accountSubtype',
     // Tri-state: null = auto (follow accountSubtype), 1 = always include, 0 = always exclude.
-    includeInLiquidBalance === 1 || includeInLiquidBalance === 0 ? includeInLiquidBalance : null,
-    id,
-  );
+    // Only meaningful values pass through; anything else sent explicitly still clears to auto.
+    ['includeInLiquidBalance', v => (v === 1 || v === 0 ? v : null)],
+  ]);
+  if (sets.length) {
+    sets.push(`updatedAt = strftime('%Y-%m-%dT%H:%M:%fZ','now')`);
+    db.prepare(`UPDATE accounts SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
+  }
   const acct = db.prepare('SELECT * FROM accounts WHERE id=?').get(id);
   if (!acct) return res.status(404).json({ error: 'not found' });
   res.json(acct);
