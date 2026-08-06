@@ -52,9 +52,11 @@ function detectRecurring(transactions) {
     const avgInterval = intervals.reduce((s, n) => s + n, 0) / intervals.length;
 
     let frequency;
-    if      (avgInterval >= 6  && avgInterval <= 8)  { frequency = 'weekly'; }
-    else if (avgInterval >= 12 && avgInterval <= 16) { frequency = 'biweekly'; }
-    else if (avgInterval >= 25 && avgInterval <= 37) { frequency = 'monthly'; }
+    if      (avgInterval >= 6   && avgInterval <= 8)   { frequency = 'weekly'; }
+    else if (avgInterval >= 12  && avgInterval <= 16)  { frequency = 'biweekly'; }
+    else if (avgInterval >= 25  && avgInterval <= 37)  { frequency = 'monthly'; }
+    else if (avgInterval >= 85  && avgInterval <= 100) { frequency = 'quarterly'; }
+    else if (avgInterval >= 350 && avgInterval <= 380) { frequency = 'annual'; }
     else continue;
 
     const amounts  = deduped.map(t => t.amountCents);
@@ -120,6 +122,13 @@ function normalizeName(s) {
   return (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Obligations take precedence over auto-detected recurring items for the same merchant —
+// shared by the timeline (avoids a duplicate line item) and the discretionary total
+// (avoids double-counting the same real-world cost twice).
+function buildObligationMerchantSet(obligations) {
+  return new Set((obligations ?? []).map(ob => normalizeName(ob.name)));
+}
+
 function buildTimeline(recurringExpenses, projectedPaychecks, obligations, todayStr, horizonDays) {
   const endDate = addDays(todayStr, horizonDays);
   const events  = {};
@@ -131,9 +140,7 @@ function buildTimeline(recurringExpenses, projectedPaychecks, obligations, today
     }
   }
 
-  // Obligations take precedence — suppress auto-detected recurring for any merchant
-  // that the user has explicitly added as an obligation.
-  const obligationMerchants = new Set((obligations ?? []).map(ob => normalizeName(ob.name)));
+  const obligationMerchants = buildObligationMerchantSet(obligations);
 
   for (const p of projectedPaychecks) {
     push(p.date, { type: 'income', merchant: p.merchant, amountCents: p.amountCents, source: 'paycheck' });
@@ -163,18 +170,41 @@ function buildTimeline(recurringExpenses, projectedPaychecks, obligations, today
     }));
 }
 
-function computeDiscretionary(projectedPaychecks, recurringExpenses, horizonDays) {
-  const months = horizonDays / 30.44;
-  const totalIncome  = projectedPaychecks.reduce((s, p) => s + p.amountCents, 0);
-  const totalExpense = recurringExpenses.reduce((s, e) => s + e.amountCents, 0);
+function computeDiscretionary(projectedPaychecks, recurringExpenses, obligations, todayStr, horizonDays) {
+  const months  = horizonDays / 30.44;
+  const endDate = addDays(todayStr, horizonDays);
 
-  const monthlyIncomeCents     = Math.round(totalIncome  / months);
-  const monthlyCommittedCents  = Math.round(totalExpense / months);
+  const totalIncome        = projectedPaychecks.reduce((s, p) => s + p.amountCents, 0);
+  const monthlyIncomeCents = Math.round(totalIncome / months);
+
+  // Amortize each item to a monthly rate directly from its own interval (amount * 30.44 /
+  // intervalDays), rather than counting occurrences that happen to fall inside the forecast
+  // horizon. Occurrence-counting is horizon-dependent and lumpy for anything slower than the
+  // horizon itself (a quarterly or annual bill can land 0 or 1 times in a 90-day window);
+  // per-item amortization gives a stable monthly rate regardless of horizon length or where a
+  // due date happens to fall. Items suppressed by a matching obligation are excluded here too,
+  // the same as in the timeline, so a cost that's both auto-detected and manually tracked as an
+  // obligation is never counted twice.
+  const obligationMerchants = buildObligationMerchantSet(obligations);
+  const monthlyCommittedCents = Math.round(
+    recurringExpenses
+      .filter(e => !obligationMerchants.has(normalizeName(e.merchant)))
+      .reduce((s, e) => s + (e.amountCents * 30.44) / e.intervalDays, 0)
+  );
+
+  // Obligations are one-off dated entries (not periodic like recurring items), so they're
+  // amortized the same way income is: sum what falls inside the horizon, divide by the number
+  // of months the horizon spans.
+  const totalObligationCents = (obligations ?? [])
+    .filter(ob => ob.date > todayStr && ob.date <= endDate)
+    .reduce((s, ob) => s + (ob.typicalCents ? -ob.typicalCents : 0), 0);
+  const monthlyObligationsCents = Math.round(totalObligationCents / months);
 
   return {
     monthlyIncomeCents,
     monthlyCommittedCents,
-    monthlyDiscretionaryCents: monthlyIncomeCents + monthlyCommittedCents,
+    monthlyObligationsCents,
+    monthlyDiscretionaryCents: monthlyIncomeCents + monthlyCommittedCents + monthlyObligationsCents,
   };
 }
 
@@ -224,7 +254,7 @@ export function buildForecast({
 
   const timeline = buildTimeline(recurringExpenses, projectedPaychecks, obligations ?? [], todayDate, horizonDays);
 
-  const discretionary = computeDiscretionary(projectedPaychecks, recurringExpenses, horizonDays);
+  const discretionary = computeDiscretionary(projectedPaychecks, recurringExpenses, obligations ?? [], todayDate, horizonDays);
 
   const crunchWindows = findCrunchWindows(timeline, currentBalanceCents, bufferCents);
 

@@ -17,7 +17,7 @@ router.get('/assets', (req, res) => {
   const bankAccounts = db.prepare(`
     SELECT id, COALESCE(nickname, name) AS name, accountType, institution, lastFour, lastKnownBalanceCents,
            interestRateBps, expectedReturnBps, annualContributionCents, employerContributionCents,
-           isPretax, accountSubtype
+           isPretax, accountSubtype, includeInLiquidBalance
     FROM accounts WHERE isHidden=0 ORDER BY accountType, COALESCE(nickname, name)
   `).all();
 
@@ -192,7 +192,10 @@ router.delete('/assets/:id/history/:hid', (req, res) => {
 // PUT /api/accounts/:id/metadata — update rate/return/contribution metadata on a connected account
 router.put('/accounts/:id/metadata', (req, res) => {
   const { id } = req.params;
-  const { interestRateBps, expectedReturnBps, annualContributionCents, employerContributionCents, isPretax, accountSubtype } = req.body;
+  const {
+    interestRateBps, expectedReturnBps, annualContributionCents, employerContributionCents,
+    isPretax, accountSubtype, includeInLiquidBalance,
+  } = req.body;
   db.prepare(`
     UPDATE accounts SET
       interestRateBps           = ?,
@@ -201,13 +204,17 @@ router.put('/accounts/:id/metadata', (req, res) => {
       employerContributionCents = ?,
       isPretax                  = COALESCE(?, isPretax),
       accountSubtype            = ?,
+      includeInLiquidBalance    = ?,
       updatedAt                 = strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE id = ?
   `).run(
     interestRateBps ?? null, expectedReturnBps ?? null,
     annualContributionCents ?? null, employerContributionCents ?? null,
     isPretax != null ? (isPretax ? 1 : 0) : null,
-    accountSubtype ?? null, id,
+    accountSubtype ?? null,
+    // Tri-state: null = auto (follow accountSubtype), 1 = always include, 0 = always exclude.
+    includeInLiquidBalance === 1 || includeInLiquidBalance === 0 ? includeInLiquidBalance : null,
+    id,
   );
   const acct = db.prepare('SELECT * FROM accounts WHERE id=?').get(id);
   if (!acct) return res.status(404).json({ error: 'not found' });

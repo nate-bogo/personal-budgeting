@@ -8,6 +8,7 @@
       "name": "Everyday Checking",
       "institution": "First National Bank",
       "accountType": "asset",
+      "accountSubtype": "checking",
       "lastFour": "4231",
       "balanceCents": 156340
     },
@@ -16,8 +17,14 @@
       "name": "Rewards Credit Card",
       "institution": "Chase",
       "accountType": "liability",
+      "accountSubtype": "credit card",
       "lastFour": "8879",
-      "balanceCents": -38450
+      "balanceCents": -38450,
+      "statementBalanceCents": 38450,
+      "statementDueDate": "2026-07-20",
+      "minimumPaymentCents": 2500,
+      "aprBasisPoints": 2199,
+      "creditLimitCents": 500000
     }
   ],
   "transactions": [

@@ -230,9 +230,10 @@ button.undo-btn:hover{background:#dee2e6}
   </div>
   <div class="stat-grid">
     <div class="stat surplus" id="surplus-card">
-      <div class="stat-label">Surplus</div>
+      <div class="stat-label">Net (actual)</div>
       <div class="stat-value" id="val-surplus">—</div>
       <div class="stat-sub" id="val-unreviewed" style="display:none"></div>
+      <div class="stat-sub" style="color:#888;font-size:.68rem">income − expenses this period, not a spending allowance</div>
     </div>
     <div class="stat">
       <div class="stat-label">Income</div>
@@ -245,6 +246,7 @@ button.undo-btn:hover{background:#dee2e6}
     </div>
   </div>
   <div class="acct-row" id="acct-row"></div>
+  <div id="dash-freshness" style="font-size:.72rem;margin:.1rem 0 .5rem"></div>
   <div class="panel">
     <div class="panel-hdr"><span>Spending by Category</span></div>
     <div id="cat-breakdown"><div class="empty">Loading…</div></div>
@@ -267,11 +269,22 @@ button.undo-btn:hover{background:#dee2e6}
       <div class="stat-value neg" id="fc-committed">—</div>
       <div class="stat-sub" style="color:#888;font-size:.7rem">auto-detected from history</div>
     </div>
-    <div class="stat surplus" id="fc-disc-card">
-      <div class="stat-label">Projected Discretionary</div>
-      <div class="stat-value" id="fc-discretionary">—</div>
-      <div class="stat-sub" id="fc-disc-sub">90-day projection</div>
+    <div class="stat">
+      <div class="stat-label">Obligations/mo</div>
+      <div class="stat-value neg" id="fc-obligations">—</div>
+      <div class="stat-sub" style="color:#888;font-size:.7rem">manually tracked, amortized</div>
     </div>
+    <div class="stat surplus" id="fc-disc-card">
+      <div class="stat-label">Safe to Spend (monthly)</div>
+      <div class="stat-value" id="fc-discretionary">—</div>
+      <div class="stat-sub" id="fc-disc-sub">after goal contributions</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-hdr"><span>How this is calculated</span></div>
+    <div id="fc-sts-breakdown" style="padding:.5rem 1rem"></div>
+    <div id="fc-freshness" style="padding:0 1rem .6rem;font-size:.72rem"></div>
   </div>
 
   <div id="fc-alerts"></div>
@@ -570,15 +583,20 @@ button.undo-btn:hover{background:#dee2e6}
       <div class="stat-value neg" id="cf-avg-spend">—</div>
       <div class="stat-sub" style="color:#888;font-size:.7rem">per pay period</div>
     </div>
-    <div class="stat surplus" id="cf-room-card">
-      <div class="stat-label">Breathing Room</div>
-      <div class="stat-value" id="cf-room">—</div>
-      <div class="stat-sub" id="cf-room-sub">paycheck − avg spend</div>
-    </div>
     <div class="stat" id="cf-cumulative-card">
       <div class="stat-label">Cumulative Net</div>
       <div class="stat-value" id="cf-cumulative">—</div>
       <div class="stat-sub" id="cf-cumulative-sub" style="color:#888;font-size:.7rem">across past periods</div>
+    </div>
+  </div>
+  <div class="panel" id="sts-panel">
+    <div class="panel-hdr"><span>Safe to Spend</span></div>
+    <div style="padding:.85rem 1rem">
+      <div class="stat-value" id="sts-value" style="font-size:1.9rem">—</div>
+      <div class="stat-sub" id="sts-sub" style="color:#888;font-size:.78rem;margin-bottom:.5rem">—</div>
+      <div id="sts-breakdown"></div>
+      <div class="stat-sub" id="sts-monthly" style="color:#888;font-size:.75rem;margin-top:.5rem;border-top:1px solid #f0f0f0;padding-top:.5rem"></div>
+      <div id="sts-freshness" style="font-size:.72rem;margin-top:.4rem"></div>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:.5rem;margin:.5rem 0 .75rem">
@@ -736,6 +754,15 @@ button.undo-btn:hover{background:#dee2e6}
           <input type="checkbox" id="am-pretax" />
           Pre-tax account (457b, pension, traditional IRA, 403b) — contributions reduce taxable income
         </label>
+        <!-- Connected bank accounts only — manual assets are never counted toward liquid balance -->
+        <div id="am-liquid-wrap" style="margin-top:.5rem;display:none">
+          <div style="font-size:.72rem;color:#888;margin-bottom:.2rem">Count toward Safe to Spend liquid balance</div>
+          <select id="am-liquid" class="form-input" style="width:100%">
+            <option value="">Auto (checking/savings count, others don't)</option>
+            <option value="1">Always include</option>
+            <option value="0">Always exclude</option>
+          </select>
+        </div>
       </div>
       <!-- Liability-only fields -->
       <div id="am-liab-fields" style="display:none">
@@ -891,6 +918,8 @@ function renderDashboard(data) {
       </div>
     </div>`).join('');
 
+  renderDataFreshness(document.getElementById('dash-freshness'), data.dataFreshness);
+
   const nr    = data.counts.needsReview;
   const badge = document.getElementById('review-badge');
   badge.textContent   = nr;
@@ -951,7 +980,7 @@ function renderTrend(trend, currentKey, isWeek) {
       </tr>`;
     }).join('');
     el.innerHTML = `<table class="trend-tbl">
-      <thead><tr><th>Week</th><th>Income</th><th>Expenses</th><th>Surplus</th></tr></thead>
+      <thead><tr><th>Week</th><th>Income</th><th>Expenses</th><th>Net</th></tr></thead>
       <tbody>${rows}</tbody></table>`;
   } else {
     const rows = trend.map(r => {
@@ -964,7 +993,7 @@ function renderTrend(trend, currentKey, isWeek) {
       </tr>`;
     }).join('');
     el.innerHTML = `<table class="trend-tbl">
-      <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Surplus</th></tr></thead>
+      <thead><tr><th>Month</th><th>Income</th><th>Expenses</th><th>Net</th></tr></thead>
       <tbody>${rows}</tbody></table>`;
   }
 }
@@ -998,11 +1027,34 @@ async function loadForecast() {
 
 function renderForecast(data) {
   const d = data.discretionary;
-  document.getElementById('fc-income').textContent        = fmtAmt(d.monthlyIncomeCents);
-  document.getElementById('fc-committed').textContent     = fmtAmt(d.monthlyCommittedCents);
-  document.getElementById('fc-discretionary').textContent = fmtAmt(d.monthlyDiscretionaryCents);
-  document.getElementById('fc-disc-card').className       = 'stat surplus' + (d.monthlyDiscretionaryCents < 0 ? ' deficit' : '');
-  document.getElementById('fc-disc-sub').textContent      = `avg over ${data.horizonDays}-day window`;
+  document.getElementById('fc-income').textContent      = fmtAmt(d.monthlyIncomeCents);
+  document.getElementById('fc-committed').textContent   = fmtAmt(d.monthlyCommittedCents);
+  document.getElementById('fc-obligations').textContent = fmtAmt(d.monthlyObligationsCents);
+
+  // Safe to Spend nets out goal contributions on top of the raw income-minus-committed
+  // figure — that's what makes it *safe* rather than just "money not yet spoken for."
+  // Falls back to the pre-goal discretionary figure only if safeToSpend wasn't returned
+  // (e.g. an older cached response), so the card never goes blank.
+  const sts       = data.safeToSpend?.monthly;
+  const stsCents  = sts ? sts.safeToSpendMonthlyCents : d.monthlyDiscretionaryCents;
+  document.getElementById('fc-discretionary').textContent = fmtAmt(stsCents);
+  document.getElementById('fc-disc-card').className       = 'stat surplus' + (stsCents < 0 ? ' deficit' : '');
+  document.getElementById('fc-disc-sub').textContent      = 'after committed recurring, obligations, and goal contributions';
+
+  const bdEl = document.getElementById('fc-sts-breakdown');
+  bdEl.innerHTML = sts?.components
+    ? sts.components.map(c => `
+        <div style="display:flex;justify-content:space-between;font-size:.82rem;padding:.3rem 0;border-bottom:1px solid #f5f5f5">
+          <span>${esc(c.label)}</span>
+          <span class="${c.cents >= 0 ? 'pos' : 'neg'}">${fmtAmt(c.cents)}</span>
+        </div>`).join('') + `
+        <div style="display:flex;justify-content:space-between;font-size:.85rem;padding:.4rem 0;font-weight:700">
+          <span>Safe to spend</span>
+          <span class="${stsCents >= 0 ? 'pos' : 'neg'}">${fmtAmt(stsCents)}</span>
+        </div>`
+    : '<div class="empty">No breakdown available.</div>';
+
+  renderDataFreshness(document.getElementById('fc-freshness'), data.dataFreshness);
 
   const alertEl = document.getElementById('fc-alerts');
   if (data.crunchWindows && data.crunchWindows.length > 0) {
@@ -1110,10 +1162,14 @@ async function loadGoals() {
 }
 
 function renderGoals(data) {
-  const disc = data.discretionaryCents ?? 0;
-  document.getElementById('goals-disc-note').textContent = disc > 0
-    ? `${fmtAmt(disc)}/mo available`
-    : 'Run Forecast first to see accurate allocations';
+  // Computed fresh from the DB on every /api/goals call now (see api/services/planning.mjs),
+  // so this no longer depends on having visited the Forecast tab first, and a negative figure
+  // is shown rather than hidden — a deficit is exactly the thing this note should surface.
+  const disc      = data.discretionaryCents ?? 0;
+  const remaining = data.waterfall?.remainingCents;
+  document.getElementById('goals-disc-note').textContent = remaining !== undefined
+    ? `${fmtAmt(disc)}/mo available · ${fmtAmt(remaining)}/mo left after all goals`
+    : `${fmtAmt(disc)}/mo available`;
 
   const wfEl = document.getElementById('waterfall-list');
   if (!data.waterfall?.allocations?.length) {
@@ -1143,6 +1199,13 @@ function renderGoals(data) {
              </div>`
           : `<div class="wf-waiting">Waiting for higher-priority levels to fill first</div>`;
 
+      // The buffer goal's target doubles as the Safe to Spend / crunch-window floor — there's
+      // no separate setting for it. Deleting this goal removes that floor entirely rather than
+      // falling back to some hidden default, so that's worth saying plainly here.
+      const bufferNote = a.type === 'buffer'
+        ? `<div style="font-size:.72rem;color:#888;margin-top:.25rem">This target is also the Safe to Spend floor. Deleting this goal removes the floor — Safe to Spend won't reserve any cushion.</div>`
+        : '';
+
       return `<div class="wf-level">
         <div class="wf-level-hdr">
           <span class="wf-level-tag ${typeTag}">${typeLabel}</span>
@@ -1157,6 +1220,7 @@ function renderGoals(data) {
         </div>
         ${progHtml}
         ${metaHtml}
+        ${bufferNote}
       </div>`;
     }).join('');
   }
@@ -2202,7 +2266,10 @@ async function loadCashFlow() {
     b.classList.toggle('btn-active', parseInt(b.dataset.n) === cfPeriods);
   });
 
-  const data = await fetch(`/api/cashflow?periods=${cfPeriods}`).then(r => r.json()).catch(() => null);
+  const [data, fcData] = await Promise.all([
+    fetch(`/api/cashflow?periods=${cfPeriods}`).then(r => r.json()).catch(() => null),
+    fetch('/api/forecast?days=90').then(r => r.json()).catch(() => null),
+  ]);
   if (!data) {
     document.getElementById('cf-periods').innerHTML = '<div class="panel"><div class="empty">Error loading cash flow.</div></div>';
     return;
@@ -2216,10 +2283,7 @@ async function loadCashFlow() {
     : 0;
   document.getElementById('cf-avg-spend').textContent = avgSpend ? fmtAmt(-avgSpend) : '—';
 
-  const room = paycheckCents && avgSpend ? paycheckCents - avgSpend : null;
-  document.getElementById('cf-room').textContent = room !== null ? fmtAmt(room) : '—';
-  document.getElementById('cf-room').className = 'stat-value ' + (room === null ? '' : room >= 0 ? 'pos' : 'neg');
-  document.getElementById('cf-room-card').className = 'stat surplus' + (room !== null && room < 0 ? ' deficit' : '');
+  renderSafeToSpend(fcData?.safeToSpend, fcData?.dataFreshness);
 
   const cumulativeNet = past.reduce((s, p) => s + p.actual.netCents, 0);
   const cumulativeIncome = past.reduce((s, p) => s + p.actual.incomeCents, 0);
@@ -2289,6 +2353,71 @@ async function loadCashFlow() {
   document.getElementById('cf-periods').innerHTML = rendered.slice().reverse().join('');
 }
 
+// Days between a YYYY-MM-DD date and today, or null if the date is missing.
+function daysAgo(dateStr) {
+  if (!dateStr) return null;
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+  const then = Date.UTC(y, m - 1, d);
+  const now  = new Date();
+  const nowUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((nowUTC - then) / 86400000);
+}
+
+// Renders "Data as of {date} ({N} days ago)" wherever account/transaction freshness matters,
+// flagging a re-sync once it's past the nightly-pull cadence documented in CLAUDE.md.
+function renderDataFreshness(el, dataFreshness) {
+  if (!el) return;
+  if (!dataFreshness?.dataAsOf) { el.innerHTML = ''; return; }
+  const n = daysAgo(dataFreshness.dataAsOf);
+  const stale = n !== null && n > 2;
+  const ageText = n === null ? '' : n === 0 ? ' (today)' : ` (${n} day${n === 1 ? '' : 's'} ago)`;
+  el.innerHTML = `<span style="color:${stale ? '#c53030' : '#888'}">Data as of ${esc(dataFreshness.dataAsOf)}${ageText}${stale ? ' · ⚠ Re-sync recommended' : ''}</span>`;
+}
+
+// Shared by the Cash Flow hero card and the Forecast tab: renders the { period, monthly }
+// shape from core/safe-to-spend.mjs, including its components[] breakdown so the figure is
+// auditable rather than a black-box number.
+function renderSafeToSpend(sts, dataFreshness) {
+  const valueEl = document.getElementById('sts-value');
+  const subEl   = document.getElementById('sts-sub');
+  const bdEl    = document.getElementById('sts-breakdown');
+  const moEl    = document.getElementById('sts-monthly');
+  const freshEl = document.getElementById('sts-freshness');
+  if (!valueEl) return;
+
+  renderDataFreshness(freshEl, dataFreshness);
+
+  if (!sts?.period) {
+    valueEl.textContent = '—';
+    valueEl.className = 'stat-value';
+    if (sts?.periodUnavailableReason === 'liquid-balance-unknown') {
+      // A confidently-wrong $0 liquid balance is worse than saying so plainly — this is not
+      // the same situation as simply not having pay dates configured yet.
+      subEl.innerHTML = '<span style="color:#c53030">⚠ Unknown — account type data missing. Run a bank sync to see this figure.</span>';
+    } else {
+      subEl.textContent = 'No upcoming pay date loaded — add pay dates to see a period figure.';
+    }
+    bdEl.innerHTML = '';
+    moEl.textContent = sts?.monthly
+      ? `Monthly: ${fmtAmt(sts.monthly.safeToSpendMonthlyCents)}/mo after committed recurring expenses, obligations, and goal contributions`
+      : '';
+    return;
+  }
+
+  const p = sts.period;
+  valueEl.textContent = fmtAmt(p.safeToSpendNowCents);
+  valueEl.className   = 'stat-value ' + (p.safeToSpendNowCents >= 0 ? 'pos' : 'neg');
+  subEl.textContent    = `through ${p.periodEnd} (${p.periodDays} days)`;
+
+  bdEl.innerHTML = p.components.map(c => `
+    <div style="display:flex;justify-content:space-between;font-size:.78rem;padding:.15rem 0;color:#555">
+      <span>${esc(c.label)}</span>
+      <span class="${c.cents >= 0 ? 'pos' : 'neg'}">${fmtAmt(c.cents)}</span>
+    </div>`).join('');
+
+  moEl.textContent = `Monthly: ${fmtAmt(sts.monthly.safeToSpendMonthlyCents)}/mo after committed recurring expenses, obligations, and goal contributions`;
+}
+
 /* ─── Assets & Liabilities ─── */
 /* ─── Assets & Liabilities ─── */
 const ASSET_SUBTYPES = [
@@ -2348,6 +2477,14 @@ function renderAssetRow(a, isManual, isLiability) {
   if (a.minimumPaymentCents) pills.push(`<span style="font-size:.7rem;color:#888">min ${fmtDollarsAbs(a.minimumPaymentCents)}/mo</span>`);
   if (a.annualContributionCents) pills.push(`<span style="font-size:.7rem;color:#555">${fmtDollarsAbs(a.annualContributionCents)}/yr contrib</span>`);
   if (a.employerContributionCents) pills.push(`<span style="font-size:.7rem;color:#276749">${fmtDollarsAbs(a.employerContributionCents)}/yr match</span>`);
+  // Only bank asset accounts have a liquid-balance override; only show a pill when it's been
+  // set away from the auto default, same as every other metadata pill here.
+  if (!isManual && !isLiability && a.includeInLiquidBalance === 1) {
+    pills.push(`<span style="font-size:.65rem;background:#e0f2fe;color:#075985;padding:.1rem .35rem;border-radius:8px;font-weight:600">Always liquid</span>`);
+  }
+  if (!isManual && !isLiability && a.includeInLiquidBalance === 0) {
+    pills.push(`<span style="font-size:.65rem;background:#fef2f2;color:#991b1b;padding:.1rem .35rem;border-radius:8px;font-weight:600">Excluded from liquid</span>`);
+  }
 
   // YTD change (manual assets with logged history)
   let ytdHtml = '';
@@ -2458,6 +2595,9 @@ function amOpen(isLiability, existingId, isBankAccount) {
   if (hideManual) {
     document.getElementById('am-liab-fields').style.display = 'none';
   }
+  // Liquid-balance override only makes sense for connected bank asset accounts — manual
+  // assets (401k, real estate, etc.) are never part of the liquid-balance query at all.
+  document.getElementById('am-liquid-wrap').style.display = (amIsBankAccount && !isLiability) ? '' : 'none';
 
   const title = existingId
     ? (isLiability ? 'Edit Liability' : 'Edit Asset')
@@ -2471,6 +2611,7 @@ function amOpen(isLiability, existingId, isBankAccount) {
     document.getElementById(id).value = '';
   });
   document.getElementById('am-pretax').checked = false;
+  document.getElementById('am-liquid').value = '';
 
   // Pre-fill if editing
   if (existingId && window._assetCache?.[existingId]) {
@@ -2481,6 +2622,9 @@ function amOpen(isLiability, existingId, isBankAccount) {
       document.getElementById('am-notes').value   = a.notes ?? '';
     }
     if (a.accountSubtype) document.getElementById('am-subtype').value = a.accountSubtype;
+    if (a.includeInLiquidBalance === 1 || a.includeInLiquidBalance === 0) {
+      document.getElementById('am-liquid').value = String(a.includeInLiquidBalance);
+    }
     if (a.expectedReturnBps) document.getElementById('am-return').value = (a.expectedReturnBps / 100).toFixed(2);
     if (a.interestRateBps)   document.getElementById('am-rate').value   = (a.interestRateBps / 100).toFixed(2);
     if (a.annualContributionCents)   document.getElementById('am-contrib').value  = (a.annualContributionCents / 100).toFixed(2);
@@ -2521,6 +2665,7 @@ document.getElementById('asset-modal-save').addEventListener('click', async () =
   if (amIsBankAccount) {
     // Editing a connected bank account — only update metadata fields
     const cached = window._assetCache?.[amEditingId];
+    const liquidVal = document.getElementById('am-liquid').value;
     const body = {
       accountSubtype:            document.getElementById('am-subtype').value || null,
       expectedReturnBps:         bps(document.getElementById('am-return').value),
@@ -2528,6 +2673,7 @@ document.getElementById('asset-modal-save').addEventListener('click', async () =
       annualContributionCents:   p(document.getElementById('am-contrib').value),
       employerContributionCents: p(document.getElementById('am-employer-contrib').value),
       isPretax:                  document.getElementById('am-pretax').checked ? 1 : 0,
+      includeInLiquidBalance:    liquidVal === '' ? null : parseInt(liquidVal, 10),
     };
     const res = await fetch(`/api/accounts/${amEditingId}/metadata`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

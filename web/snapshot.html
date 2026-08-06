@@ -16,6 +16,7 @@ h1{font-size:1.1rem;font-weight:700;color:#1a365d;margin-bottom:16px}
 .crunch .hd{font-weight:700;color:#92400e;margin-bottom:4px;font-size:.9rem}
 .crunch .bd{font-size:.85rem;color:#78350f}
 .ok-banner{background:#ecfdf5;border-left:4px solid #10b981;padding:14px;border-radius:10px;margin-bottom:12px;font-size:.85rem;color:#065f46}
+.warn-banner{background:#fef2f2;border-left:4px solid #dc2626;padding:14px;border-radius:10px;margin-bottom:12px;font-size:.85rem;color:#991b1b}
 .loading{text-align:center;color:#888;padding:40px 0;font-size:.9rem}
 footer{text-align:center;font-size:.72rem;color:#bbb;margin-top:20px}
 a.back{display:inline-block;margin-bottom:12px;font-size:.82rem;color:#1a365d;text-decoration:none}
@@ -59,15 +60,31 @@ fetch('/api/snapshot')
          </div>`
       : '';
 
+    // A missing headline (null) means the figure is genuinely unknown — e.g. account type
+    // detail hasn't synced yet — not that it's zero. Show that plainly instead of blank.
+    const headlineHtml = data.headline !== null
+      ? `<div class="value">${data.headline}</div><div class="sub">${esc(data.headlineLabel)}</div>`
+      : `<div class="value" style="font-size:1.3rem;color:#dc2626">Unknown</div><div class="sub">${esc(data.headlineLabel)}</div>`;
+
+    const df = data.dataFreshness;
+    const freshnessHtml = df?.dataAsOf
+      ? `<div class="sub" style="margin-top:8px">Data as of ${esc(df.dataAsOf)}</div>`
+      : '';
+
     c.innerHTML = `
       <div class="card">
-        <div class="label">Monthly Surplus</div>
-        <div class="value">${data.monthlyDiscretionary}</div>
-        <div class="sub">after committed recurring expenses</div>
+        <div class="label">Safe to Spend</div>
+        ${headlineHtml}
+      </div>
+      <div class="card">
+        <div class="label">Monthly</div>
+        <div class="value" style="font-size:1.4rem">${data.monthlyDiscretionary}</div>
+        <div class="sub">after committed recurring expenses, obligations, and goal contributions</div>
       </div>
       ${paycheckHtml}
       ${crunchHtml}
       ${goalHtml}
+      ${freshnessHtml}
     `;
     document.getElementById('footer').textContent = 'As of ' + data.asOf;
   })

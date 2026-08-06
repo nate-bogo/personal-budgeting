@@ -51,11 +51,14 @@ let reconciled = 0;
 // Prepared once, reused across every row instead of re-parsed per iteration.
 const findAccountStmt   = db.prepare(`SELECT id FROM accounts WHERE sourceType='openbudget' AND sourceAccountId=?`);
 const insertAccountStmt = db.prepare(`
-  INSERT INTO accounts (name, institution, accountType, sourceType, sourceAccountId, lastFour, lastKnownBalanceCents)
-  VALUES (?, ?, ?, 'openbudget', ?, ?, ?)
+  INSERT INTO accounts (name, institution, accountType, accountSubtype, sourceType, sourceAccountId,
+    lastFour, lastKnownBalanceCents, statementBalanceCents, statementDueDate, minimumPaymentCents,
+    aprBasisPoints, creditLimitCents)
+  VALUES (?, ?, ?, ?, 'openbudget', ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const updateAccountStmt = db.prepare(`
-  UPDATE accounts SET name=?, institution=?, lastFour=?, lastKnownBalanceCents=?,
+  UPDATE accounts SET name=?, institution=?, accountSubtype=?, lastFour=?, lastKnownBalanceCents=?,
+    statementBalanceCents=?, statementDueDate=?, minimumPaymentCents=?, aprBasisPoints=?, creditLimitCents=?,
     updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now')
   WHERE id=?
 `);
@@ -77,12 +80,16 @@ const run = db.transaction(() => {
 
     if (!existing) {
       const r = insertAccountStmt.run(acct.name, acct.institution ?? null, acct.accountType,
-             acct.sourceAccountId, acct.lastFour ?? null, acct.balanceCents ?? 0);
+             acct.accountSubtype ?? null, acct.sourceAccountId, acct.lastFour ?? null, acct.balanceCents ?? 0,
+             acct.statementBalanceCents ?? null, acct.statementDueDate ?? null, acct.minimumPaymentCents ?? null,
+             acct.aprBasisPoints ?? null, acct.creditLimitCents ?? null);
       accountsById.set(acct.sourceAccountId, { id: r.lastInsertRowid, accountType: acct.accountType });
     } else {
       // Never overwrite a user-set nickname — only update machine-owned fields.
-      updateAccountStmt.run(acct.name, acct.institution ?? null, acct.lastFour ?? null,
-             acct.balanceCents ?? 0, existing.id);
+      updateAccountStmt.run(acct.name, acct.institution ?? null, acct.accountSubtype ?? null, acct.lastFour ?? null,
+             acct.balanceCents ?? 0, acct.statementBalanceCents ?? null, acct.statementDueDate ?? null,
+             acct.minimumPaymentCents ?? null, acct.aprBasisPoints ?? null, acct.creditLimitCents ?? null,
+             existing.id);
       accountsById.set(acct.sourceAccountId, { id: existing.id, accountType: acct.accountType });
     }
   }
